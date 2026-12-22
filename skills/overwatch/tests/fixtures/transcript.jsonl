@@ -1,0 +1,10 @@
+{"type": "agent-name"}
+{"type": "user", "message": {"role": "user", "content": "Fix the sign-in bug. Your session name is fix-login."}, "timestamp": "2026-01-05T10:00:00.000Z"}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "thinking", "thinking": "", "signature": ""}]}, "timestamp": "2026-01-05T10:00:01.000Z"}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "I read the sign-in code first."}]}, "timestamp": "2026-01-05T10:00:02.000Z"}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "tool_1", "name": "Bash", "input": {"command": "cd /home/user/code/app && grep -n 'session' auth.py"}}]}, "timestamp": "2026-01-05T10:00:03.000Z"}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "tool_1", "content": "4:import session\n29:def load_session(request):\n30:    return session.load(request.cookies.get('sid'), max_age=3600, refresh=True)", "is_error": false}]}, "timestamp": "2026-01-05T10:00:04.000Z"}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "tool_2", "name": "Bash", "input": {"command": "sed -n 1,80p auth.py"}}]}, "timestamp": "2026-01-05T10:00:05.000Z"}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "tool_2", "content": "import session\nimport time", "is_error": false}]}, "timestamp": "2026-01-05T10:00:06.000Z"}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "The cookie expires too early. I change one line and run the tests."}]}, "timestamp": "2026-01-05T10:00:07.000Z"}
+{"type": "file-history-snapshot"}

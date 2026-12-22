@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TITLE</title>
+<style>
+:root{
+  --bg:#f7f7f5;--card:#ffffff;--ink:#1d1d1b;--muted:#6a6a63;--line:#e2e1dc;
+  --accent:#2f5bd3;--accent-soft:#e8eefc;--bad:#c0362c;--bad-soft:#fbeae9;
+  --good:#1e7a3c;--good-soft:#e6f4ea;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#151514;--card:#1f1f1d;--ink:#ecebe6;--muted:#a3a29b;--line:#34332f;
+    --accent:#8aa9ff;--accent-soft:#1f2a44;--bad:#ff8a80;--bad-soft:#3a1f1d;--good:#7fd69a;--good-soft:#1b3324;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#151514;--card:#1f1f1d;--ink:#ecebe6;--muted:#a3a29b;--line:#34332f;
+  --accent:#8aa9ff;--accent-soft:#1f2a44;--bad:#ff8a80;--bad-soft:#3a1f1d;--good:#7fd69a;--good-soft:#1b3324;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:32px 16px 64px}
+h1{font-size:28px;margin:0 0 4px}
+h2{font-size:19px;margin:44px 0 14px;display:flex;align-items:center;gap:10px}
+.sub{color:var(--muted);margin:0 0 8px}
+.tag{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px}
+.t-today{background:var(--bad-soft);color:var(--bad)}
+.t-ideal{background:var(--good-soft);color:var(--good)}
+.row{display:flex;align-items:stretch;gap:0;margin:4px 0 22px;flex-wrap:nowrap;padding:16px 2px 6px}
+.step{flex:1 1 0;min-width:0;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:14px 12px;text-align:center;position:relative}
+.step svg{width:34px;height:34px;stroke:var(--accent);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.step b{display:block;margin:8px 0 2px;font-size:14px}
+.step > span:not(.flag){display:block;color:var(--muted);font-size:12.5px}
+.step code{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);display:block;white-space:normal;word-break:keep-all;overflow-wrap:normal}
+.step.pain{border-color:var(--bad);background:var(--bad-soft)}
+.step.pain svg{stroke:var(--bad)}
+.step.gain{border-color:var(--good)}
+.step.gain svg{stroke:var(--good)}
+.flag{position:absolute;top:-10px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;max-width:calc(100% + 16px)}
+.flag.bad{background:var(--bad);color:#fff}
+.flag.good{background:var(--good);color:#fff}
+.flag.muted{background:var(--line);color:var(--muted)}
+.step.once{border-style:dashed;opacity:.6}
+.arrow{flex:0 0 22px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:20px}
+.lane{font-weight:700;margin:22px 0 2px;display:flex;align-items:center;gap:8px}
+.lane small{color:var(--muted);font-weight:400}
+@media (max-width:860px){
+  .row{flex-direction:column;overflow:visible}
+  .arrow{transform:rotate(90deg);height:44px;flex-basis:44px}
+  .step{min-width:0}
+}
+.levels{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media (max-width:760px){.levels{grid-template-columns:1fr 1fr}}
+.lvl{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:14px}
+.lvl.rec{border-color:var(--good);box-shadow:0 0 0 3px var(--good-soft)}
+.lvl h3{margin:0 0 6px;font-size:16px}
+.lvl ul{list-style:none;margin:0;padding:0;font-size:13px}
+.lvl li{padding:2px 0}
+.ok::before{content:"✓ ";color:var(--good);font-weight:700}
+.x::before{content:"✗ ";color:var(--bad);font-weight:700}
+.who{margin-top:8px;font-size:12px;color:var(--muted)}
+.qs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media (max-width:760px){.qs{grid-template-columns:1fr}}
+.q{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:14px}
+.q b{display:block;margin-bottom:2px}
+.small{font-size:12px;color:var(--muted);margin-top:24px}
+</style>
+<style>
+.combo{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:stretch;margin:10px 0 18px}
+@media (max-width:760px){.combo{grid-template-columns:1fr}}
+.vendor{background:var(--card);border:1.5px solid var(--line);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;text-align:center}
+.vendor b{font-size:17px;margin-top:6px}
+.vendor svg{width:34px;height:34px;stroke:var(--accent);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media (max-width:760px){.keys{grid-template-columns:1fr}}
+.key{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;position:relative}
+.key h3{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:8px}
+.key h3 svg{width:20px;height:20px;stroke:var(--accent);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.key p{margin:0;font-size:13px;color:var(--muted)}
+.chip{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;margin-top:8px}
+.c-live{background:var(--good-soft);color:var(--good)}
+.c-wait{background:var(--bad-soft);color:var(--bad)}
+.c-none{background:var(--line);color:var(--muted)}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media (max-width:760px){.opts{grid-template-columns:1fr}}
+.opt{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:14px}
+.opt h3{margin:0 0 6px;font-size:15px}
+.opt .pic{display:flex;gap:6px;align-items:center;justify-content:center;margin:6px 0 10px;flex-wrap:wrap}
+.box{border:1.5px solid var(--accent);border-radius:8px;padding:3px 8px;font-size:12px;color:var(--accent);white-space:nowrap}
+.box.ghost{border-style:dashed;opacity:.75}
+.opt ul{list-style:none;margin:0;padding:0;font-size:13px}
+.opt li{padding:2px 0}
+.today{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:760px){.today{grid-template-columns:1fr}}
+.prs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:760px){.prs{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <!-- Copy the blocks you need, delete the rest. One idea per block. -->
+  <h1>Page title</h1>
+  <p class="sub">One sentence: what this page answers, and for whom.</p>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+    <symbol id="i-q" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></symbol>
+    <symbol id="i-rocket" viewBox="0 0 24 24"><path d="M5 19c0-3 1-5 3-6l3 3c-1 2-3 3-6 3zM9 13c2-6 6-9 11-9 0 5-3 9-9 11"/><circle cx="15" cy="9" r="1.5"/></symbol>
+    <symbol id="i-term" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></symbol>
+    <symbol id="i-gh" viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6z"/><path d="M15 3v3h3M9 11h6M9 15h6"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></symbol>
+    <symbol id="i-merge" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 7v10M6 9c0 3 3 3 6 3h4"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="i-org" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 7h2M14 7h2M8 11h2M14 11h2M10 21v-4h4v4"/></symbol>
+    <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+    <symbol id="i-slack" viewBox="0 0 24 24"><path d="M9 3a2 2 0 0 1 0 4H7a2 2 0 0 1 0-4zM3 9a2 2 0 0 1 4 0v6a2 2 0 0 1-4 0zM15 21a2 2 0 0 1 0-4h2a2 2 0 0 1 0 4zM21 15a2 2 0 0 1-4 0V9a2 2 0 0 1 4 0zM9 9h6v6H9z"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-6 4-12 8"/></symbol>
+  </svg>
+
+  <!-- FLOW: a row of steps. Classes: step, step pain (red), step gain (green), step once (faded, dashed).
+       Flags: flag bad | flag good | flag muted. Arrows between steps. Stacks vertically under 860 px. -->
+  <h2>Flow name <span class="tag t-today">Today</span></h2>
+  <div class="row">
+    <div class="step"><svg><use href="#i-chat"/></svg><b>Step title</b><span>one short line</span></div>
+    <div class="arrow">→</div>
+    <div class="step pain"><span class="flag bad">blocked</span><svg><use href="#i-lock"/></svg><b>Problem step</b><span>why it hurts</span></div>
+    <div class="arrow">→</div>
+    <div class="step once"><span class="flag muted">first time only</span><svg><use href="#i-plug"/></svg><b>One-time step</b><span>then it just works</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><svg><use href="#i-term"/></svg><b>Command step</b><code>tool cmd <span style="white-space:nowrap">--flag</span></code></div>
+  </div>
+  <h2>Flow name <span class="tag t-ideal">Ideal</span></h2>
+  <div class="row">
+    <div class="step gain"><span class="flag good">one command</span><svg><use href="#i-bolt"/></svg><b>Better step</b></div>
+    <div class="arrow">→</div>
+    <div class="step"><svg><use href="#i-rocket"/></svg><b>Done</b></div>
+  </div>
+
+  <!-- THING + PARTS: a named thing on the left, its parts as cards with a status chip (c-live, c-wait, c-none). -->
+  <h2>Parts</h2>
+  <div class="combo">
+    <div class="vendor"><svg><use href="#i-org"/></svg><b>Thing</b></div>
+    <div class="keys">
+      <div class="key"><h3><svg><use href="#i-person"/></svg>Part</h3><p>what it does</p><span class="chip c-live">works</span></div>
+      <div class="key"><h3><svg><use href="#i-org"/></svg>Part</h3><p>what it does</p><span class="chip c-wait">waits on X</span></div>
+      <div class="key"><h3><svg><use href="#i-db"/></svg>Part</h3><p>what it does</p><span class="chip c-none">not built</span></div>
+    </div>
+  </div>
+
+  <!-- OPTIONS: 2 or 3 cards, each with a tiny box diagram and ok / x lines. -->
+  <h2>Options</h2>
+  <div class="opts">
+    <div class="opt"><h3>A. Option</h3><div class="pic"><span class="box">X</span>→<span class="box ghost">Y</span></div>
+      <ul><li class="ok">good thing</li><li class="x">cost</li></ul></div>
+    <div class="opt"><h3>B. Option</h3><div class="pic"><span class="box">X</span>⇢<span class="box ghost">Y</span></div>
+      <ul><li class="ok">good thing</li><li class="x">cost</li></ul></div>
+    <div class="opt"><h3>C. Option</h3><div class="pic"><span class="box">X</span></div>
+      <ul><li class="ok">good thing</li><li class="x">cost</li></ul></div>
+  </div>
+
+  <!-- LEVELS: a scale of choices; mark the recommended one with lvl rec and a star. -->
+  <h2>Choice</h2>
+  <div class="levels">
+    <div class="lvl"><h3>Low</h3><ul><li class="ok">can</li><li class="x">cannot</li></ul><div class="who">too little</div></div>
+    <div class="lvl rec"><h3>Medium ★</h3><ul><li class="ok">can</li><li class="x">cannot</li></ul><div class="who">recommended</div></div>
+    <div class="lvl"><h3>High</h3><ul><li class="ok">everything</li></ul><div class="who">no</div></div>
+    <div class="lvl"><h3>Max</h3><ul><li class="x">risk</li></ul><div class="who">no</div></div>
+  </div>
+
+  <!-- QUESTIONS: tiles, a bold word then one short question. -->
+  <h2>To decide</h2>
+  <div class="qs">
+    <div class="q"><b>Topic</b>Short question?</div>
+    <div class="q"><b>Topic</b>Short question?</div>
+    <div class="q"><b>Topic</b>Short question?</div>
+  </div>
+
+  <p class="small">Sources: file:line, PR numbers, threads.</p>
+</main>
+</body>
+</html>

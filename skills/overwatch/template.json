@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "name": "",
+  "id": "",
+  "hc": "",
+  "claude_session": null,
+  "role": "follower",
+  "goal": "",
+  "brief": "",
+  "status": "working",
+  "summary": "",
+  "plan": [],
+  "catch_up": {
+    "since": [],
+    "stake": ""
+  },
+  "links": [],
+  "questions": [],
+  "log": [],
+  "waiting_since": null,
+  "waiting_for": null,
+  "handoff_from": null,
+  "handoff_to": null,
+  "updated": ""
+}

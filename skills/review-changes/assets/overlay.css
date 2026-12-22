@@ -1,0 +1,200 @@
+/* review-changes overlay. Every rule uses rv- names, so the reviewed page keeps its own look. */
+
+:root, :root[data-rv-theme=light] {
+  --rv-font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --rv-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --rv-bg: #ffffff; --rv-fg: #18181b; --rv-muted: #71717a; --rv-line: #e4e4e7; --rv-hover: #f4f4f5; --rv-card: #ffffff; --rv-panel: #fafafa;
+  --rv-primary: #18181b; --rv-primary-fg: #ffffff; --rv-brand: #16a34a;
+  --rv-add: #2563eb; --rv-add-bg: #eff6ff; --rv-add-line: #bfdbfe; --rv-edit: #d97706; --rv-del: #b91c1c;
+  --rv-ok: #15803d; --rv-ok-bg: #f0fdf4; --rv-no: #71717a; --rv-no-bg: #f4f4f5;
+  --rv-note: #7c3aed; --rv-pin: #0d9488; --rv-pin-bg: #ccfbf1; --rv-claude-bg: #f5f3ff;
+  --rv-shadow: 0 1px 2px rgba(0,0,0,.06), 0 1px 3px rgba(0,0,0,.08);
+}
+:root[data-rv-theme=dark] {
+  --rv-bg: #0b0d12; --rv-fg: #fafafa; --rv-muted: #a1a1aa; --rv-line: #27272a; --rv-hover: #1e222d; --rv-card: #14171f; --rv-panel: #101319;
+  --rv-primary: #4ade80; --rv-primary-fg: #09090b; --rv-brand: #4ade80;
+  --rv-add: #60a5fa; --rv-add-bg: #0b1a3a; --rv-add-line: #1d4ed8; --rv-edit: #f59e0b; --rv-del: #f87171;
+  --rv-ok: #4ade80; --rv-ok-bg: #052e16; --rv-no: #a1a1aa; --rv-no-bg: #1f2937;
+  --rv-note: #a78bfa; --rv-pin: #2dd4bf; --rv-pin-bg: #134e4a; --rv-claude-bg: #1e1533;
+  --rv-shadow: 0 1px 3px rgba(0,0,0,.5);
+}
+
+/* the page and the card column (14px gap + 330px card = 344px) are centered as one group:
+   the page's own centered column sits 172px left of the window centre, the cards fill the right */
+#rv-doc { width: calc(100% - 376px); margin-left: 16px; min-width: 520px; }
+body.rv-result #rv-doc { width: auto; margin-left: 0; }
+
+/* ---- top bar ---- */
+#rv-bar { position: sticky; top: 0; z-index: 2147483000; display: flex; flex-wrap: wrap; align-items: center; gap: 16px; min-height: 56px; padding: 0 16px; box-sizing: border-box;
+  background: var(--rv-bg); color: var(--rv-fg); border-bottom: 1px solid var(--rv-line); font: 14px/1.4 var(--rv-font); letter-spacing: -0.005em; }
+#rv-bar svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rv-brand { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 280px; }
+.rv-app { font-size: 1.05rem; letter-spacing: -0.03em; color: var(--rv-muted); }
+.rv-sep { width: 1px; height: 20px; background: var(--rv-line); margin: 0 4px; }
+.rv-title { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rv-mid { display: flex; align-items: center; gap: 12px; }
+.rv-meter { display: flex; align-items: center; gap: 8px; color: var(--rv-muted); font: 12px var(--rv-mono); white-space: nowrap; }
+.rv-meter-track { width: 120px; height: 6px; border-radius: 3px; background: var(--rv-hover); overflow: hidden; }
+.rv-meter-fill { height: 100%; width: 0; background: var(--rv-brand); border-radius: 3px; transition: width .25s; }
+.rv-chip { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.rv-wait { background: var(--rv-claude-bg); color: var(--rv-note); }
+.rv-chip[hidden] { display: none; }
+.rv-wait::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--rv-note); margin-right: 6px; animation: rv-pulse 1.6s infinite; }
+@keyframes rv-pulse { 50% { opacity: .3; } }
+.rv-tools { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.rv-seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--rv-hover); border: 1px solid var(--rv-line); }
+.rv-seg button { font: inherit; font-size: 13px; padding: 4px 12px; border: 0; border-radius: 6px; background: none; color: var(--rv-muted); cursor: pointer; }
+.rv-seg button.on { background: var(--rv-card); color: var(--rv-fg); box-shadow: var(--rv-shadow); }
+.rv-btn, .rv-icon { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; font: inherit; font-size: 13px; color: var(--rv-fg);
+  background: var(--rv-card); border: 1px solid var(--rv-line); border-radius: 8px; cursor: pointer; }
+.rv-icon { width: 32px; padding: 0; justify-content: center; }
+.rv-btn:hover, .rv-icon:hover { background: var(--rv-hover); }
+.rv-badge { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--rv-primary); color: var(--rv-primary-fg); font: 600 10px/16px var(--rv-font); text-align: center; }
+.rv-save { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; color: var(--rv-muted); font-size: 12px; white-space: nowrap; }
+.rv-save i { width: 8px; height: 8px; border-radius: 50%; background: var(--rv-ok); }
+.rv-save.bad { color: var(--rv-del); font-weight: 600; }
+.rv-save.bad i { background: var(--rv-del); }
+.rv-pop-wrap { position: relative; }
+.rv-pop { display: none; position: absolute; right: 0; top: 40px; width: 300px; padding: 12px 14px; background: var(--rv-card); color: var(--rv-fg); border: 1px solid var(--rv-line);
+  border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.18); font-size: 13px; line-height: 1.5; }
+.rv-pop.open { display: block; }
+.rv-pop > div { margin: 4px 0; }
+.rv-pop hr { border: 0; border-top: 1px solid var(--rv-line); margin: 10px 0; }
+.rv-key i { display: inline-block; width: 4px; height: 13px; border-radius: 2px; margin-right: 8px; vertical-align: -2px; }
+.rv-pop kbd { font: 11px var(--rv-mono); padding: 1px 5px; border: 1px solid var(--rv-line); border-radius: 4px; background: var(--rv-hover); }
+.rv-file { margin-top: 8px !important; color: var(--rv-muted); font: 11px var(--rv-mono); word-break: break-all; }
+/* General comment: a floating panel under its button; the page never moves */
+.rv-popover { display: none; position: absolute; top: calc(100% + 8px); right: 16px; width: 440px; max-width: calc(100vw - 32px); box-sizing: border-box;
+  padding: 14px 16px 16px; background: var(--rv-card); color: var(--rv-fg); border: 1px solid var(--rv-line); border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(0,0,0,.16), 0 2px 6px rgba(0,0,0,.06); font: 13px/1.45 var(--rv-font); }
+.rv-popover.open { display: block; animation: rv-pop-in .14s ease-out; }
+@keyframes rv-pop-in { from { opacity: 0; transform: translateY(-4px); } }
+.rv-pop-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--rv-line); }
+.rv-pop-h b { display: block; font-size: 14px; font-weight: 600; }
+.rv-pop-h span { display: block; color: var(--rv-muted); font-size: 12px; }
+.rv-x { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--rv-muted); cursor: pointer; }
+.rv-x:hover { background: var(--rv-hover); color: var(--rv-fg); }
+.rv-empty { padding: 14px; margin-bottom: 10px; border: 1px dashed var(--rv-line); border-radius: 8px; color: var(--rv-muted); text-align: center; }
+.rv-empty[hidden] { display: none; }
+.rv-popover .rv-thread { margin-top: 0; }
+.rv-popover .rv-msgs { max-height: 320px; }
+.rv-popover .rv-say { flex-direction: column; align-items: stretch; }
+.rv-popover .rv-say textarea { min-height: 72px; resize: vertical; }
+.rv-popover .rv-say button { align-self: flex-end; padding: 6px 14px; border: 0; border-radius: 8px; background: var(--rv-primary); color: var(--rv-primary-fg); font: 500 13px var(--rv-font); cursor: pointer; }
+.rv-btn.active { background: var(--rv-hover); border-color: var(--rv-muted); }
+
+/* ---- inline marks for proposed changes ---- */
+ins.rv { background: var(--rv-add-bg); color: inherit; text-decoration: underline 2px var(--rv-add); text-underline-offset: 3px; text-decoration-skip-ink: none; }
+del.rv { color: var(--rv-del); text-decoration: line-through; opacity: 0.75; }
+del.rv + ins.rv { margin-left: 0.3em; }
+.rv-add { position: relative; background: var(--rv-add-bg); border: 1px solid var(--rv-add-line); border-radius: 6px; padding: 24px 14px 8px; margin: 12px 0; }
+.rv-add::before, .rv-cut::before { position: absolute; top: 5px; left: 14px; font: 600 0.66rem/1 var(--rv-font); letter-spacing: 0.06em; text-transform: uppercase; }
+.rv-add::before { content: "Proposed addition"; color: var(--rv-add); }
+.rv-cut { position: relative; border: 1px dashed var(--rv-del); border-radius: 6px; padding: 24px 14px 8px; margin: 12px 0; opacity: 0.7; text-decoration: line-through; }
+.rv-cut::before { content: "Proposed removal"; color: var(--rv-del); }
+tr.rv-row > td, tr.rv-row > th { background: var(--rv-add-bg) !important; }
+tr.rv-row > td:first-child::after { content: "Proposed row"; display: block; margin-top: 4px; font: 600 0.64rem/1.2 var(--rv-font); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rv-add); }
+tr.rv-delrow > td { text-decoration: line-through; color: var(--rv-del); opacity: 0.75; }
+/* decided changes show as the result in the page: accepted = the new text, rejected = the old text, no marks.
+   The bar on the left and the faded card keep it findable and undoable. Opening the card (data-open) shows the marks again. */
+del.rv[data-state=accept]:not([data-open="1"]), .rv-cut[data-state=accept]:not([data-open="1"]), tr.rv-delrow[data-state=accept]:not([data-open="1"]),
+ins.rv[data-state=reject]:not([data-open="1"]), .rv-add[data-state=reject]:not([data-open="1"]), tr.rv-row[data-state=reject]:not([data-open="1"]) { display: none !important; }
+ins.rv[data-state=accept]:not([data-open="1"]), del.rv[data-state=reject]:not([data-open="1"]) { background: none; color: inherit; text-decoration: none; opacity: 1; outline: none; margin-left: 0; }
+.rv-add[data-state=accept]:not([data-open="1"]), .rv-cut[data-state=reject]:not([data-open="1"]) { background: none; border: 0; padding: 0; margin: 0; opacity: 1; text-decoration: none; }
+.rv-add[data-state=accept]:not([data-open="1"])::before, .rv-cut[data-state=reject]:not([data-open="1"])::before, tr.rv-row[data-state=accept]:not([data-open="1"]) > td:first-child::after { content: none; }
+tr.rv-row[data-state=accept]:not([data-open="1"]) > td, tr.rv-delrow[data-state=reject]:not([data-open="1"]) > td { background: inherit !important; text-decoration: none; color: inherit; opacity: 1; }
+
+/* ---- your comments on the page ---- */
+mark.rv-pin { background: var(--rv-pin-bg); color: inherit; border-bottom: 2px solid var(--rv-pin); border-radius: 2px; padding: 0; cursor: pointer; }
+mark.rv-pin.rv-done { background: none; border-bottom: 1px dashed var(--rv-muted); }
+.rv-pinned { outline: 2px dashed var(--rv-pin) !important; outline-offset: 3px; border-radius: 4px; }
+.rv-pinned.rv-done { outline-color: var(--rv-line) !important; }
+#rv-fab { position: absolute; z-index: 2147483001; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 8px;
+  background: var(--rv-primary); color: var(--rv-primary-fg); font: 500 13px var(--rv-font); box-shadow: 0 6px 18px rgba(0,0,0,.2); cursor: pointer; }
+#rv-fab svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#rv-fab[hidden] { display: none; }
+
+/* ---- "Result": accepted and undecided changes show as new, rejected ones show the old text ---- */
+body.rv-result del.rv:not([data-state=reject]), body.rv-result .rv-cut:not([data-state=reject]), body.rv-result tr.rv-delrow:not([data-state=reject]),
+body.rv-result ins.rv[data-state=reject], body.rv-result .rv-add[data-state=reject], body.rv-result tr.rv-row[data-state=reject] { display: none !important; }
+body.rv-result ins.rv, body.rv-result del.rv { background: none; color: inherit; text-decoration: none; opacity: 1; outline: none; }
+body.rv-result .rv-add, body.rv-result .rv-cut { background: none; border: 0; padding: 0; margin: 0; opacity: 1; text-decoration: none; }
+body.rv-result .rv-add::before, body.rv-result .rv-cut::before, body.rv-result tr.rv-row > td:first-child::after { content: none; }
+body.rv-result tr.rv-row > td, body.rv-result tr.rv-delrow > td { background: inherit !important; text-decoration: none; color: inherit; opacity: 1; }
+body.rv-result mark.rv-pin { background: none; border: 0; }
+body.rv-result .rv-pinned { outline: none !important; }
+body.rv-result #rv-layer { display: none; }
+
+/* ---- change bars and cards ---- */
+#rv-layer { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 2147482000; }
+.rv-bar-mark { position: absolute; width: 4px; border-radius: 2px; background: var(--rv-add); }
+.rv-bar-mark.edit { background: var(--rv-edit); }
+.rv-bar-mark.accept { background: var(--rv-ok); }
+.rv-bar-mark.reject { background: var(--rv-no); }
+.rv-card { position: absolute; box-sizing: border-box; width: 330px; padding: 10px 12px; background: var(--rv-card); color: var(--rv-fg); border: 1px solid var(--rv-line);
+  border-left: 3px solid var(--rv-note); border-radius: 8px; box-shadow: var(--rv-shadow); font: 13px/1.45 var(--rv-font); transition: box-shadow .15s, transform .15s; }
+.rv-card.hot { box-shadow: 0 0 0 2px var(--rv-note), 0 6px 16px rgba(0,0,0,.12); transform: translateX(-4px); }
+.rv-card[data-state=accept] { border-left-color: var(--rv-ok); }
+.rv-card[data-state=reject] { border-left-color: var(--rv-no); background: var(--rv-no-bg); }
+.rv-card[data-state=done] { opacity: .6; }
+.rv-note-card { border-left-color: var(--rv-pin); }
+.rv-note-card.hot { box-shadow: 0 0 0 2px var(--rv-pin), 0 6px 16px rgba(0,0,0,.12); }
+.rv-card .rv-h { display: flex; gap: 8px; align-items: baseline; font-weight: 500; cursor: pointer; }
+.rv-card .rv-t { flex: 1; }
+.rv-num { display: inline-grid; place-items: center; flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--rv-note); color: #fff; font: 600 11px/1 var(--rv-mono); box-sizing: border-box; }
+.rv-pin-num { background: var(--rv-pin); }
+.rv-pin-num svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+.rv-card .rv-why { margin: 4px 0 8px; color: var(--rv-muted); }
+.rv-card .rv-why code { font-size: .92em; }
+.rv-card .rv-quote { margin: 4px 0 6px; padding-left: 8px; border-left: 2px solid var(--rv-pin); color: var(--rv-muted); font-style: italic; }
+.rv-card .rv-acts { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.rv-card button { font: inherit; font-size: 12.5px; padding: 4px 10px; border: 1px solid var(--rv-line); border-radius: 6px; background: var(--rv-card); color: var(--rv-fg); cursor: pointer; }
+.rv-card button:hover { background: var(--rv-hover); }
+.rv-card button.on[data-a=accept] { background: var(--rv-ok); border-color: var(--rv-ok); color: #fff; }
+.rv-card button.on[data-a=reject] { background: var(--rv-no); border-color: var(--rv-no); color: #fff; }
+.rv-card button.rv-primary { background: var(--rv-primary); border-color: var(--rv-primary); color: var(--rv-primary-fg); }
+.rv-card .rv-resolve { padding: 1px 8px; font-size: 11.5px; color: var(--rv-muted); }
+.rv-stale { color: var(--rv-edit); font-size: 11.5px; }
+.rv-silent { display: inline-block; margin: 2px 0 4px; padding: 2px 8px; border-radius: 6px; background: var(--rv-hover); color: var(--rv-muted); font-size: 11.5px; }
+.rv-hot { outline: 2px solid var(--rv-note) !important; outline-offset: 3px; border-radius: 3px; }
+mark.rv-pin.rv-hot { outline-color: var(--rv-pin) !important; }
+
+/* ---- threads ---- */
+.rv-thread { margin-top: 8px; }
+.rv-msgs:empty { display: none; }
+.rv-msgs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
+.rv-card .rv-why { max-height: 140px; overflow-y: auto; overscroll-behavior: contain; }
+.rv-msg { padding: 6px 8px; border-radius: 6px; background: var(--rv-hover); }
+.rv-msg.claude { background: var(--rv-claude-bg); }
+.rv-msg-h { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--rv-muted); }
+.rv-msg-h b { color: var(--rv-fg); font-weight: 600; }
+.rv-msg.claude .rv-msg-h b { color: var(--rv-note); }
+.rv-msg-t { word-wrap: break-word; }
+.rv-msg-t p { margin: 0 0 4px; }
+.rv-msg-t ul, .rv-msg-t ol { margin: 2px 0 4px; padding-left: 18px; }
+.rv-msg-t li { margin: 2px 0; }
+.rv-msg-t > :last-child { margin-bottom: 0; }
+.rv-msg-t code { font: 0.92em var(--rv-mono); background: var(--rv-hover); padding: 0 3px; border-radius: 3px; }
+.rv-say { display: flex; gap: 6px; align-items: flex-end; }
+.rv-say textarea { flex: 1; min-height: 30px; padding: 5px 8px; box-sizing: border-box; font: inherit; border: 1px solid var(--rv-line); border-radius: 6px; background: var(--rv-card); color: var(--rv-fg); resize: none; }
+.rv-say textarea:focus { outline: 2px solid var(--rv-pin); outline-offset: -1px; }
+
+/* ---- decided cards fade to one line; hover brings them back ---- */
+.rv-card .rv-pill, .rv-card .rv-undo { display: none; }
+.rv-card.faded { opacity: 0.55; padding-top: 6px; padding-bottom: 6px; }
+.rv-card.faded:hover, .rv-card.faded.hot { opacity: 1; }
+.rv-card.faded .rv-why, .rv-card.faded .rv-acts, .rv-card.faded .rv-thread { display: none; }
+.rv-card.faded .rv-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-card.faded .rv-pill { display: inline-block; font: 600 11px var(--rv-font); color: var(--rv-ok); }
+.rv-card.faded[data-state=reject] .rv-pill { color: var(--rv-no); }
+.rv-card.faded .rv-undo { display: inline-block; padding: 1px 8px; font-size: 11.5px; }
+
+/* ---- Claude presence and live refresh ---- */
+.rv-claude { background: var(--rv-hover); color: var(--rv-muted); cursor: help; }
+.rv-claude::before { content: ""; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; background: var(--rv-muted); }
+.rv-claude[data-state=listening] { color: var(--rv-ok); background: var(--rv-ok-bg); }
+.rv-claude[data-state=listening]::before { background: var(--rv-ok); }
+.rv-claude[data-state=working] { color: var(--rv-note); background: var(--rv-claude-bg); }
+.rv-claude[data-state=working]::before { background: var(--rv-note); animation: rv-pulse 1.2s infinite; }
+.rv-update { border: 0; background: var(--rv-primary); color: var(--rv-primary-fg); cursor: pointer; font-family: var(--rv-font); }
+.rv-update[hidden] { display: none; }

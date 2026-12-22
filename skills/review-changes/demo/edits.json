@@ -1,0 +1,10 @@
+{"title": "Setup guide: Claude's changes", "edits": [
+  {"id": "short-intro", "title": "Shorter first sentence",
+   "old": "This guide explains everything about the tool in great detail.",
+   "new": "Set up the tool in five minutes.",
+   "why": "The reader sees the time first."},
+  {"id": "one-command", "title": "One command",
+   "old": "Download the package and then run the installer.",
+   "new": "Run one command: <b>install.sh</b>",
+   "why": "One step, not two."}
+]}

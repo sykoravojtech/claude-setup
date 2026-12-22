@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overwatch</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2318181b'/%3E%3Cg fill='none' stroke='%23fafafa' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' transform='translate(4 4)'%3E%3Cpath d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/board.css">
+</head>
+<body>
+<div id="recon" class="recon" hidden>Reconnecting…</div>
+<div id="root"></div>
+<div id="pop"></div>
+<div id="dlg"></div>
+<div id="toast" class="toast" hidden></div>
+<script>
+'use strict';
+// ---------- icons ----------
+const I = {
+  board:'<path d="M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z"/>',
+  q:'<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>',
+  term:'<path d="m4 17 6-6-6-6M12 19h8"/>',
+  arch:'<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/>',
+  eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  pr:'<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7M6 9v12"/>',
+  globe:'<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>',
+  file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
+  art:'<path d="M12 3l9 4.5-9 4.5-9-4.5z"/><path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5"/>',
+  todo:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m9 12 2 2 4-4"/>',
+  msg:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/>',
+  slack:'<path d="M14 2a2 2 0 0 0 0 4h2V4a2 2 0 0 0-2-2zM10 22a2 2 0 0 0 0-4H8v2a2 2 0 0 0 2 2zM2 10a2 2 0 0 0 4 0V8H4a2 2 0 0 0-2 2zM22 14a2 2 0 0 0-4 0v2h2a2 2 0 0 0 2-2zM8 8h8v8H8z"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  spark:'<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
+  panel:'<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+  moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
+};
+const ic = n => `<svg class="i" viewBox="0 0 24 24">${I[n] || I.file}</svg>`;
+const linkIc = {pr:'pr', localhost:'globe', file:'file', artifact:'art', todo:'todo', slack:'slack'};
+
+// ---------- helpers ----------
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const arr = v => Array.isArray(v) ? v : [];
+const obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const clock = d => d.toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit'});
+const stamp = iso => { // 12-hour time; short word date when not today
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const n = new Date();
+  return d.toDateString() === n.toDateString() ? clock(d) : `${MON[d.getMonth()]} ${d.getDate()}, ${clock(d)}`;
+};
+const shortDate = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${MON[d.getMonth()]} ${d.getDate()}`; };
+let SKEW = 0; // server time minus browser time at the last snapshot, so the 60 s timer can move the clock
+const nowMs = () => Date.now() + SKEW;
+const dur = sec => { // "now", "5m", "2h 5m", "3d"
+  if (sec == null) return '';
+  const m = Math.floor(sec / 60);
+  if (m < 1) return 'now';
+  if (m < 60) return m + 'm';
+  const h = Math.floor(m / 60);
+  return h < 24 ? h + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : '') : Math.floor(h / 24) + 'd';
+};
+const age = iso => { const t = Date.parse(iso); return isNaN(t) ? '' : dur(Math.max(0, (nowMs() - t) / 1000)); };
+const logLine = raw => { // "10:18 text" -> ["10:18 AM", "text"]
+  const m = /^(\d{1,2}):(\d{2})(?:\s+(.*))?$/s.exec(String(raw == null ? '' : raw));
+  if (!m) return ['', String(raw == null ? '' : raw)];
+  const h = +m[1];
+  return [`${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`, m[3] || ''];
+};
+const num = v => typeof v === 'number' && isFinite(v) ? v : null; // server numbers are not trusted
+const safeUrl = u => typeof u === 'string' && /^https?:/i.test(u) ? u : '';
+const cap = s => s ? String(s)[0].toUpperCase() + String(s).slice(1) : '';
+const ctxCls = c => c >= 50 ? 'ctx-hot' : c >= 40 ? 'ctx-warn' : 'ctx-ok';
+const HUE = n => [...n].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+
+// tiny markdown: code blocks, inline code, bold, italic, links, lists
+function md(t) {
+  const blocks = [];
+  t = esc(t).replace(/```[^\n]*\n([\s\S]*?)```/g, (m, c) => { blocks.push(c); return '\u0000' + (blocks.length - 1) + '\u0000'; });
+  t = t.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+       .replace(/(^|[\s(])\*([^*\s][^*\n]*)\*/g, '$1<i>$2</i>')
+       .replace(/\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const out = []; let list = false;
+  for (const ln of t.split('\n')) {
+    const li = /^\s*[-*]\s+(.*)$/.exec(ln);
+    if (li) { if (!list) out.push('<ul>'); list = true; out.push('<li>' + li[1] + '</li>'); continue; }
+    if (list) { out.push('</ul>'); list = false; }
+    out.push(ln.replace(/^#{1,6}\s+(.*)$/, '<b>$1</b>') + '<br>');
+  }
+  if (list) out.push('</ul>');
+  return out.join('').replace(/(<br>)+$/, '').replace(/\u0000(\d+)\u0000/g, (m, i) => `<pre class="cb">${blocks[+i]}</pre>`);
+}
+
+// ---------- state ----------
+let SNAP = {now: null, leader: null, sessions: [], not_followed: [], order: [], prs: {}, archived: []};
+let CONNECTED = false;
+let SORT = store.get('ow-sort', 'status');
+let CLOSED = Object.assign({nf: true, fin: true, finboard: true}, store.get('ow-closed', {}));
+let VIEW = 'board', ARG = '', TAB = 'state';     // route
+let POP = null, POPIMG = null, CALL = false;
+let SEEN = store.get('ow-seen', {}); // session replies the user has opened: key -> count
+let BUSY = new Set(), RESULT = {}, DRAFT = {}, OPEN = new Set(), HIDE = new Set(), TOOLS = new Set();
+let LASTROUTE = '';
+let SIDE_OFF = store.get('ow-side-off', false);
+let UIV = null; // board version: the page reloads itself when the server code changes
+
+
+// ---------- session identity: the file stem is the key, the name is only a label ----------
+const lblOf = n => { const s = (SNAP.leader && SNAP.leader.name === n ? SNAP.leader : null) || SNAP.sessions.find(x => x.name === n) || arr(SNAP.finished).find(x => x && x.name === n) || arr(SNAP.archived).find(x => x && x.name === n); return s && s.label ? s : null; };
+const dupLabel = l => [SNAP.leader].concat(SNAP.sessions).filter(x => x && x.label === l).length > 1;
+const dn = n => { const s = lblOf(n); if (!s) return n; return dupLabel(s.label) && s.id ? `${s.label} #${s.id}` : s.label; }; // the name; the id shows only when two live sessions share a name
+const idTip = n => { const s = lblOf(n); return s && s.id ? ` title="id ${esc(s.id)}"` : ''; };
+
+// ---------- derived data ----------
+const GROUP_CHIP = {broken:['c-block','File broken'], needs:['c-needs','Needs you'], work:['c-work','Working'], block:['c-block','Blocked'], done:['c-ok','Done, waiting for your close']};
+const GROUPS = [['broken','File broken'], ['needs','Needs you'], ['work','Working'], ['block','Blocked'], ['done','Done, waiting for your close']];
+const FSTATUS = {'needs-user':'needs', working:'work', blocked:'block', done:'done'};
+const groupOf = s => s._error ? 'broken' : (FSTATUS[s.status] || (s.live && s.live.status === 'blocked' ? 'block' : 'work'));
+const isLeader = n => SNAP.leader && SNAP.leader.name === n;
+const allSessions = () => (SNAP.leader ? [SNAP.leader] : []).concat(SNAP.sessions);
+const sessOf = n => allSessions().find(s => s.name === n);
+const nfOf = hc => SNAP.not_followed.find(n => n.hc === hc);
+const qsOf = s => arr(s.questions).filter(q => q && typeof q === 'object');
+const planOf = s => arr(s.plan).map(p => typeof p === 'string' ? {step: p, done: false} : {step: obj(p).step, done: !!obj(p).done});
+const nDone = s => planOf(s).filter(p => p.done).length;
+const pct = s => { const n = planOf(s).length; return n ? Math.round(100 * nDone(s) / n) : 0; };
+const rankOf = n => { const i = SNAP.order.findIndex(o => o[0] === n); return i < 0 ? null : i + 1; };
+// ---------- waiting alarm ----------
+const WAIT_AMBER_S = 1800, WAIT_RED_S = 7200; // same limits as board.py
+const wlevel = w => {
+  const t = w && typeof w.since === 'string' ? Date.parse(w.since) : NaN;
+  if (isNaN(t)) return 'none';
+  const a = (nowMs() - t) / 1000;
+  return a >= WAIT_RED_S ? 'red' : a >= WAIT_AMBER_S ? 'amber' : 'none';
+};
+function waits() { // amber and red waits on the user, oldest first, computed from wait.since and the clock
+  const rows = [...(SNAP.leader ? [SNAP.leader] : []), ...SNAP.sessions, ...SNAP.not_followed]
+    .map(x => ({x, w: obj(x.wait), lv: wlevel(x.wait)})).filter(r => r.lv !== 'none');
+  return rows.sort((a, b) => Date.parse(a.w.since) - Date.parse(b.w.since));
+}
+const redOf = name => waits().some(r => r.lv === 'red' && r.x.name === name);
+const bandQ = x => SNAP.not_followed.includes(x) ? null : qsOf(x).filter(z => z.status === 'open').sort((a, b) => Date.parse(a.asked) - Date.parse(b.asked))[0] || null; // the question a wait row shows
+function waitBand() {
+  const ws = waits();
+  if (!ws.length) return '';
+  const row = ({x, w, lv}) => {
+    const nf = SNAP.not_followed.includes(x), key = nf ? x.hc : x.name;
+    const q = bandQ(x);
+    const top = `<div class="wtop"><a class="sess" href="#${esc(encodeURIComponent(key))}">${esc(dn(x.name))} ›</a><span class="chip wchip">waiting ${esc(age(w.since))}</span></div>`;
+    if (q) return `<div class="wrow q ${lv}" data-pop="1" data-s="${esc(x.name)}" data-q="${esc(q.id)}"><div class="grow">${qHead(x, q, {showHead: true, band: w})}${qHtml(x, q, {place: 'band'})}</div></div>`;
+    const goal = !nf && typeof x.goal === 'string' && x.goal ? `<div class="qgoal">${esc(x.goal)}</div>` : '';
+    const acts = `<button class="btn" data-a="open" data-s="${esc(key)}">${ic('term')}Open in herdr</button><button class="btn" data-a="wmsg" data-v="${esc(encodeURIComponent(key))}">${ic('msg')}Message</button>`;
+    return `<div class="wrow ${lv}">${av(x.name, 36)}<div class="grow">${top}${goal}<div class="wfor">${esc(w.for || '')}</div></div><div class="opts">${acts}</div></div>`;
+  };
+  return `<div class="section"><div class="label">Waiting on you <span class="c">${ws.length}</span></div><div class="stack">${ws.map(row).join('')}</div></div>`;
+}
+function syncTitle() {
+  const n = waits().filter(r => r.lv === 'red').length;
+  document.title = n ? `(${n}) Overwatch` : 'Overwatch';
+}
+const isResend = q => q.status === 'answered-by-user' && q.delivery === 'not_delivered';
+function openQs() { // ranked first, then open questions the server did not rank
+  const out = [], seen = new Set();
+  for (const [n, id] of SNAP.order) {
+    const s = sessOf(n), q = s && qsOf(s).find(x => x.id === id);
+    if (q && q.status === 'open') { out.push({s, q}); seen.add(n + '/' + id); }
+  }
+  // a done session keeps its questions read-only in its own view; a not-delivered answer can be sent again
+  for (const s of SNAP.sessions) if (!s._error && s.status !== 'done') for (const q of qsOf(s)) if ((q.status === 'open' || isResend(q)) && !seen.has(s.name + '/' + q.id)) out.push({s, q});
+  return out;
+}
+const owQs = () => SNAP.sessions.filter(s => !s._error).flatMap(s => qsOf(s).filter(q => q.status === 'answered-by-overwatch' && !q.confirmed).map(q => ({s, q})));
+const prsAll = () => { // every pr link of every session, one row per URL
+  const m = new Map();
+  for (const s of allSessions()) for (const l of arr(s.links)) if (l && l.kind === 'pr' && typeof l.url === 'string' && l.url) {
+    if (!m.has(l.url)) m.set(l.url, {url: l.url, label: l.label, sessions: []});
+    m.get(l.url).sessions.push(s.name);
+  }
+  return [...m.values()].map(p => Object.assign(p, {info: obj(SNAP.prs[p.url])}));
+};
+const prColor = url => obj(SNAP.prs[url]).color;
+const prMerged = url => prColor(url) === 'merged';
+const nextName = cur => {
+  const names = [...new Set(SNAP.order.map(o => o[0]))];
+  const list = names.length ? names : SNAP.sessions.map(s => s.name);
+  const i = list.indexOf(cur);
+  const nx = list[(i + 1) % list.length];
+  return list.length && nx !== cur ? nx : null;
+};
+
+// ---------- avatars ----------
+const av = (n, px) => `<span class="av" style="width:${px}px;height:${px}px;border-radius:${px / 4}px;display:inline-grid;place-items:center;font:600 ${Math.round(px * .42)}px Inter,sans-serif;background:hsl(${HUE(n)} 70% 88%);color:hsl(${HUE(n)} 60% 25%)">${esc((n || '?')[0].toUpperCase())}</span>`;
+
+// ---------- small pieces ----------
+const live = s => obj(s.live);
+function modelLine(s) { // model effort · ctx; model is hidden when null
+  const l = live(s), bits = [];
+  const me = [l.model, l.effort].filter(Boolean).join(' ');
+  if (me) bits.push(`<span>${esc(me)}</span>`);
+  if (num(l.ctx) !== null) bits.push(`<span class="ctxv ${ctxCls(l.ctx)}">${num(l.ctx)}%</span>`);
+  return bits.join('·');
+}
+function badges(s, skipBroken) {
+  let h = '';
+  if (s._error && !skipBroken) h += `<span class="chip c-block" title="${esc(s._error)}">file broken</span>`;
+  const w = arr(s._warnings);
+  if (w.length) h += `<span class="chip c-warn" title="${esc(w.join('\n'))}">${w.length} warning${w.length > 1 ? 's' : ''}</span>`;
+  return h;
+}
+// a file link has a path, no url: the server serves it by index into the session's links
+const linkHref = (s, l, i) => safeUrl(l.url) || (l.kind === 'file' && typeof l.path === 'string' && l.path ? `/file?session=${encodeURIComponent(s.name)}&i=${i}` : '');
+function linkRow(s, l, i) {
+  l = obj(l);
+  const kind = typeof l.kind === 'string' ? l.kind : 'file', url = typeof l.url === 'string' ? l.url : '';
+  let text = l.label || l.path || url || '(link)';
+  if (kind === 'pr' && !l.label) { const m = /\/([^/]+)\/pull\/(\d+)/.exec(url); if (m) text = `${m[1]} #${m[2]}`; }
+  const info = kind === 'pr' ? obj(SNAP.prs[url]) : {};
+  const cls = {green:'g', yellow:'y', red:'r', merged:'m', closed:'x'}[info.color] || 'n';
+  const href = linkHref(s, l, i);
+  const a = href ? `<a class="t" href="${esc(href)}" target="_blank" rel="noopener" title="${esc(info.title || url || l.path)}">${esc(text)}</a>` : `<span class="t" title="${esc(l.path || url)}">${esc(text)}</span>`;
+  return `<div class="lk"><span class="muted">${ic(linkIc[kind] || 'file')}</span>${kind === 'pr' ? `<span class="ci ${cls}" title="${esc(info.color || 'unknown')}"></span>` : ''}${a}${info.color === 'merged' ? '<span class="chip c-done">merged</span>' : ''}</div>`;
+}
+function linkBlock(s) { // open links first, merged PRs under "Merged"
+  const ls = arr(s.links).map((l, i) => [l, i]).filter(([l]) => l && typeof l === 'object'), row = ([l, i]) => linkRow(s, l, i);
+  const open = ls.filter(([l]) => !(l.kind === 'pr' && prMerged(l.url))), merged = ls.filter(([l]) => l.kind === 'pr' && prMerged(l.url));
+  return open.map(row).join('') + (merged.length ? `<div class="glabel">Merged</div>${merged.map(row).join('')}` : '');
+}
+const lastLog = s => { const l = arr(s.log); return l.length ? logLine(l[l.length - 1]) : ['', s.summary || '']; };
+const nowStep = s => planOf(s).findIndex(p => !p.done);
+
+// ---------- questions ----------
+const MODES = [['simpler','In simpler words'], ['example','Give an example'], ['options','What does each option do?'], ['why','Why do you need me?'], ['context','Full context']];
+const dkey = (s, q) => s + '/' + q;
+function dlv(k) {
+  const r = RESULT[k]; if (!r) return '';
+  const t = {delivered:'Delivered', queued:'Queued: it sends when the dialog closes', not_delivered:'Not delivered', saved:'Saved'};
+  return r.ok ? `<div class="dlv">${esc(t[r.delivery] || r.delivery || 'Done')}</div>` : `<div class="dlv err">${esc(r.error || 'Failed')}</div>`;
+}
+function threadHtml(s, q) {
+  const th = arr(q.thread).filter(t => t && typeof t === 'object');
+  let box = '', lines = [];
+  let lastEx = -1; th.forEach((t, i) => { if (t.by === 'session' && t.kind === 'explain') lastEx = i; });
+  let lastAsk = -1; th.forEach((t, i) => { if (t.by === 'user') lastAsk = i; });
+  th.forEach((t, i) => {
+    if (t.by === 'session' && t.kind === 'explain') return;
+    const who = t.by === 'user' ? 'You' : t.by === 'overwatch' ? 'Overwatch (earlier answer)' : s.name;
+    const text = t.by === 'user' && t.kind === 'explain' ? 'asked for an explanation: ' + ((MODES.find(m => m[0] === t.mode) || [])[1] || t.mode) : t.text;
+    lines.push(`<div class="th"><b>${esc(who)}</b>${esc(text)}</div>`);
+  });
+  if (lastAsk > lastEx && lastAsk >= 0) lines.push(`<div class="th muted">Waiting for ${esc(dn(s.name))} to reply…</div>`);
+  if (lastEx >= 0 && !HIDE.has(dkey(s.name, q.id) + '/' + lastEx)) {
+    const e = th[lastEx], mode = (MODES.find(m => m[0] === e.mode) || [])[1] || e.mode || '';
+    box = `<div class="exbox"><div class="who" style="display:flex;gap:8px;align-items:center;font-size:11.5px;color:var(--muted-foreground);margin-bottom:4px">${ic('spark')}<span>${esc(dn(s.name))} explains · ${esc(mode)}</span><button class="btn ghost" style="margin-left:auto;padding:0 6px" data-a="hide" data-v="${esc(dkey(s.name, q.id) + '/' + lastEx)}">Hide</button></div>
+      <div>${esc(e.text)}</div>${arr(e.per_option).length ? `<div class="per">${arr(e.per_option).map(x => `<div><b>${esc(arr(x)[0])}</b><span>${esc(arr(x)[1])}</span></div>`).join('')}</div>` : ''}</div>`;
+  }
+  return box + (lines.length ? `<div class="thread">${lines.join('')}</div>` : '');
+}
+function inputRow(k, action, label, ph, s, q, pl) {
+  return `<div class="inrow"><textarea rows="1" data-d="${esc(k)}" data-pl="${esc(pl || '')}" data-enter placeholder="${esc(ph)}">${esc(DRAFT[k] || '')}</textarea><button class="btn primary" data-a="${action}" data-s="${esc(s)}" data-q="${esc(q)}" ${BUSY.has(dkey(s, q)) ? 'disabled' : ''}>${label}</button></div>`;
+}
+const nReplies = q => arr(q.thread).filter(x => x && x.by === 'session').length;
+const newReply = (s, q) => nReplies(q) > (SEEN[dkey(s.name, q.id)] || 0);
+function markSeen() { // the popover shows every reply, so open means seen
+  const s = POP && sessOf(POP.s), q = s && qsOf(s).find(x => x.id === POP.q), k = q && dkey(s.name, q.id);
+  if (q && SEEN[k] !== nReplies(q)) { SEEN[k] = nReplies(q); store.set('ow-seen', SEEN); }
+}
+const strs = v => arr(v).filter(x => typeof x === 'string' && x);
+const LOCAL = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i;
+const attUrl = a => typeof a.url !== 'string' ? '' : a.kind === 'localhost' ? (LOCAL.test(a.url) ? a.url : '') : safeUrl(a.url);
+const pgroup = i => typeof i.group === 'string' && i.group ? i.group : 'Items';
+const pickItems = q => { // a group stays together: order by the first time the group shows
+  const its = arr(q.items).filter(i => i && typeof i.id === 'string' && typeof i.text === 'string'), gs = [];
+  its.forEach(i => { if (!gs.includes(pgroup(i))) gs.push(pgroup(i)); });
+  return its.sort((a, b) => gs.indexOf(pgroup(a)) - gs.indexOf(pgroup(b)));
+};
+const picked = (k, q) => DRAFT['pick/' + k] || pickItems(q).filter(i => i.recommended === true).map(i => i.id);
+function pickHtml(s, q, off) {
+  const k = dkey(s.name, q.id), its = pickItems(q), on = new Set(picked(k, q)), shown = its;
+  const d = `data-s="${esc(s.name)}" data-q="${esc(q.id)}"`;
+  let h = '', last = null;
+  for (const it of shown) {
+    const g = pgroup(it);
+    if (g !== last) { h += `<div class="pgroup">${esc(g)}</div>`; last = g; }
+    h += `<label class="pitem"><input type="checkbox" data-pk="${esc(k)}" data-id="${esc(it.id)}" ${on.has(it.id) ? 'checked' : ''} ${off}><span><span class="pid">${esc(it.id)}</span> ${esc(it.text)}${it.recommended === true ? ' <span class="chip c-ok">recommended</span>' : ''}${typeof it.note === 'string' && it.note ? `<span class="onote">${esc(it.note)}</span>` : ''}</span></label>`;
+  }
+  const n = its.filter(i => on.has(i.id)).length;
+  return `<div class="picks">${h}</div>
+    <div class="opts"><button class="btn primary" data-a="picksend" ${d} ${off}>${ic('check')}Send ${n}</button>${[['rec', 'Recommended'], ['all', 'All'], ['none', 'None']].map(([m, l]) => `<button class="btn" data-a="pickset" ${d} data-m="${m}" ${off}>${l}</button>`).join('')}</div>`;
+}
+function attHtml(s, q) {
+  const at = arr(q.attachments).map((a, i) => [obj(a), i]).filter(([a]) => a.kind);
+  if (!at.length) return '';
+  const label = a => esc(a.label || a.url || a.path || a.kind);
+  const q1 = `session=${encodeURIComponent(s.name)}&qid=${encodeURIComponent(q.id)}`;
+  const imgs = at.filter(([a]) => a.kind === 'image');
+  const big = POPIMG !== null && imgs.find(([, i]) => i === POPIMG);
+  const thumbs = big ? `<div class="bigimg"><button class="btn" data-a="popimg" data-i="-1">‹ Back</button><img src="/attachment?${q1}&i=${big[1]}" alt="${label(big[0])}"><div class="muted">${label(big[0])}</div></div>`
+    : imgs.length ? `<div class="thumbs">${imgs.map(([a, i]) => `<button class="thumb" data-a="popimg" data-i="${i}" title="${label(a)}"><img src="/attachment?${q1}&i=${i}" alt="${label(a)}"><span>${label(a)}</span></button>`).join('')}</div>` : '';
+  const btns = at.filter(([a]) => a.kind !== 'image').map(([a]) => {
+    const u = attUrl(a);
+    return u ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${ic(a.kind === 'localhost' ? 'globe' : 'file')}${label(a)}</a>` : `<span class="muted">${label(a)}</span>`;
+  }).join('');
+  return `<div class="glabel">Attachments</div>${thumbs}${btns ? `<div class="opts">${btns}</div>` : ''}`;
+}
+function qHead(s, q, o) { // the one header line of a card
+  const nocx = arr(q._gaps).length ? '<span class="chip c-warn2">thin context</span>' : '';
+  const nr = newReply(s, q) ? '<span class="chip c-new">new reply</span>' : '';
+  const time = o.band ? `<span class="chip wchip">waiting ${esc(age(o.band.since))}</span>` : `<span class="chip c-kind">${esc(cap(q.kind || 'question'))} · ${esc(age(q.asked))}</span>`;
+  return `<div class="qh">${o.showHead ? `${av(s.name, 22)}<a class="sess" href="#${encodeURIComponent(s.name)}">${esc(dn(s.name))} ›</a>` : ''}${time}${nocx}${nr}</div>`;
+}
+function qHtml(s, q, o) { // lean card body, or with o.full the question half of the popover
+  const k = dkey(s.name, q.id), off = BUSY.has(k) ? 'disabled' : '', full = !!o.full, pl = o.place || (full ? 'pop' : 'need'); // pl: the menus of the band, the cards and the popover open on their own
+  const opts = arr(q.options), notes = arr(q.option_notes), rec = Number.isInteger(q.recommended) && q.recommended >= 0 && q.recommended < opts.length ? q.recommended : null;
+  const d = `data-s="${esc(s.name)}" data-q="${esc(q.id)}"`;
+  const isPick = q.kind === 'pick', open = q.status === 'open' || isResend(q);
+  const cx = strs(q.context), hideIn = !full && POP && POP.s === s.name && POP.q === q.id; // one set of input boxes while the popover is open
+  const text = `<div class="text">${esc(q.text)}</div>${isResend(q) ? '<div class="dlv err">Not delivered. Pick an answer to resend it.</div>' : ''}`;
+  const tail = `${open && !hideIn && OPEN.has('ask/' + k) ? inputRow('ask/' + k, 'ask', 'Send', `Ask ${s.name} about this…`, s.name, q.id, pl) : ''}
+    ${open && !hideIn && OPEN.has('type/' + k) ? inputRow('type/' + k, 'typed', 'Answer', 'Type an answer…', s.name, q.id, pl) : ''}${dlv(k)}`;
+  const answered = `<div class="dlv">Answered: ${esc(q.answer)}</div>`;
+  const askType = `<button class="btn ghost" data-a="toggle" data-v="type/${esc(k)}" data-pl="${pl}" ${off}>Type an answer</button><button class="btn ghost" data-a="toggle" data-v="ask/${esc(k)}" data-pl="${pl}" ${off}>${ic('msg')}Ask Claude</button>`;
+  if (!full) {
+    const its = pickItems(q), star = i => i === rec ? '<span class="star" title="Recommended">★</span>' : '';
+    const body = isPick ? `<div class="qsum">${its.length} items, ${its.filter(i => i.recommended === true).length} recommended</div><div class="optrow"><button class="btn primary" data-a="pop" ${d}>Choose items</button></div>`
+      : opts.length ? `<div class="optrow">${opts.map((x, i) => `<button class="btn ${i === rec ? 'primary' : ''}" data-a="ans" ${d} data-i="${i}" ${off}>${star(i)}${esc(x)}${o.keys && i < 9 ? `<span class="kbd" style="margin-left:4px">${i + 1}</span>` : ''}</button>`).join('')}</div>` : '';
+    return `${text}${cx.length ? `<div class="qctx1">${esc(cx[0])}</div>` : ''}${open ? body : answered}
+    ${open ? `<div class="qact"><button class="btn ghost" data-a="pop" ${d}>Details</button>${askType}</div>` : ''}${tail}`;
+  }
+  const gaps = arr(q._gaps).filter(g => typeof g === 'string'); // the server computes the gaps (ow_state.context_gaps)
+  const ctxBlock = c => { const m = /^([A-Z][A-Z ]{1,14}):\s*([\s\S]*)$/.exec(c); return m ? `<div class="cxb"><div class="cxl">${esc(m[1])}</div><div>${esc(m[2])}</div></div>` : `<div class="cxb"><div>${esc(c)}</div></div>`; };
+  const ctx = (cx.length ? `<div class="cxgrid">${cx.map(ctxBlock).join('')}</div>` : '')
+    + (gaps.length ? `<div class="nocx"><span class="muted">Missing: ${esc(gaps.join(', '))}</span><button class="btn" data-a="explain" ${d} data-m="context" ${off}>Ask for context</button></div>` : '');
+  const recLine = (rec !== null || q.why) ? `<div class="rec"><span>${ic('spark')}</span><span>${rec !== null ? `<b>Claude recommends: ${esc(opts[rec])}.</b> ` : ''}${esc(q.why || '')}</span></div>` : '';
+  const grid = opts.length ? `<div class="optgrid">${opts.map((x, i) => `<div class="optc"><button class="btn ${i === rec ? 'primary' : ''}" data-a="ans" ${d} data-i="${i}" ${off}>${i === rec ? ic('check') : ''}${esc(x)}</button>${typeof notes[i] === 'string' && notes[i] ? `<span class="onote">${esc(notes[i])}</span>` : ''}</div>`).join('')}</div>` : '';
+  const menu = `<span class="exwrap" style="position:relative"><button class="btn ghost" data-a="menu" data-v="menu/${pl}~${esc(k)}" ${off}>${ic('q')}Explain ▾</button><div class="exmenu" ${OPEN.has('menu/' + pl + '~' + k) ? '' : 'hidden'}>${MODES.map(m => `<button data-a="explain" ${d} data-m="${m[0]}">${m[1]}</button>`).join('')}</div></span>`;
+  return `${text}${ctx}${recLine}${open ? (isPick ? pickHtml(s, q, off) : grid) : answered}${attHtml(s, q)}${open ? `<div class="opts">${menu}${askType}</div>` : ''}${tail}${threadHtml(s, q)}`;
+}
+function openCard(s, q, keys, showHead) {
+  return `<div class="card q need" data-pop="1" data-s="${esc(s.name)}" data-q="${esc(q.id)}"><div class="grow">${qHead(s, q, {showHead})}${qHtml(s, q, {keys})}</div></div>`;
+}
+function workHtml(s) { // the session state, with the same plan and log renderers as the State tab
+  const plan = planOf(s), now = nowStep(s), w = obj(s.wait), log = arr(s.log).slice(-3).reverse();
+  return `<h3 class="phead">The work</h3><dl class="catch" style="margin:0">
+    ${s.goal ? `<dt>Goal</dt><dd>${esc(s.goal)}</dd>` : ''}
+    ${plan.length ? `<dt>Now</dt><dd>${now >= 0 ? `Step ${now + 1} of ${plan.length}: ${esc(plan[now].step)}` : 'All steps done'}</dd>` : ''}
+    ${w.since ? `<dt>Waiting</dt><dd>${esc(w.for || 'for you')} · ${esc(age(w.since))}</dd>` : ''}
+    ${arr(s.links).length ? `<dt>Links</dt><dd style="display:flex;flex-direction:column;gap:4px">${linkBlock(s)}</dd>` : ''}</dl>
+    ${plan.length ? `<div class="glabel">Plan <span class="muted">${nDone(s)}/${plan.length}</span></div>${planList(plan, now)}` : ''}
+    ${log.length ? `<details class="rlog" id="poplog"><summary>Recent log</summary><div class="log">${logRows(log)}</div></details>` : ''}
+    <div class="opts"><a class="btn" href="#${encodeURIComponent(s.name)}">Open session ›</a></div>`;
+}
+let LASTPOP = '';
+function popHtml() {
+  const s = POP && sessOf(POP.s), q = s && qsOf(s).find(x => x.id === POP.q);
+  if (!q) return POP && LASTPOP && s && s._error ? LASTPOP.replace('<div class="popbody">', '<div class="popbody"><div class="dlv err">Session file unreadable, retrying.</div>') : ''; // a transient read error must not close the dialog
+  return LASTPOP = `<div class="popback"><div class="pop" role="dialog" aria-modal="true" aria-label="Question details"><div class="pophead">${av(s.name, 22)}<span class="sess">${esc(dn(s.name))}</span><span class="chip c-kind">${esc(cap(q.kind || 'question'))} · ${esc(age(q.asked))}</span><button class="btn" id="popx" data-a="popclose" style="margin-left:auto">Close ✕</button></div>
+    <div class="popbody"><div class="popcols"><div class="popmain"><h3 class="phead first">The question</h3>${qHtml(s, q, {full: true})}</div><aside class="popside">${workHtml(s)}</aside></div></div></div></div>`;
+}
+const guard = (fn, nm) => function (...a) { // one bad card must not freeze the page
+  try { return fn.apply(this, a); } catch (e) { return `<span class="chip c-block">card error: ${esc(nm(...a))}</span>`; }
+};
+function owCard(s, q, showHead) {
+  const k = dkey(s.name, q.id), off = BUSY.has(k) ? 'disabled' : '', d = `data-s="${esc(s.name)}" data-q="${esc(q.id)}"`;
+  const opts = arr(q.options);
+  return `<div class="card q ow"><div class="qcard">${showHead ? av(s.name, 48) : ''}<div class="grow">
+    <div class="head"><span class="chip c-ow">Overwatch answered</span>${showHead ? `<a class="sess" href="#${encodeURIComponent(s.name)}">${esc(dn(s.name))} ›</a>` : ''}<span class="muted mono">· ${esc(age(q.answered_at || q.asked))} ago</span></div>
+    <div class="text">${esc(q.text)}</div><div class="owans">${esc(q.answer)}</div>${threadHtml(s, q)}
+    <div class="opts"><button class="btn primary" data-a="confirm" ${d} ${off}>${ic('check')}Confirm</button><button class="btn" data-a="toggle" data-v="over/${esc(k)}" ${off}>Override</button><button class="btn ghost" data-a="toggle" data-v="ask/${esc(k)}" ${off}>${ic('msg')}Ask Claude</button></div>
+    ${OPEN.has('over/' + k) ? `<div class="opts">${opts.map((o, i) => `<button class="btn" data-a="over" ${d} data-i="${i}" ${off}>${esc(o)}</button>`).join('')}</div>${inputRow('over/' + k, 'overtext', 'Override', 'Type the new answer…', s.name, q.id)}` : ''}
+    ${OPEN.has('ask/' + k) ? inputRow('ask/' + k, 'ask', 'Send', `Ask ${s.name} about this…`, s.name, q.id) : ''}
+    ${dlv(k)}</div></div></div>`;
+}
+
+openCard = guard(openCard, s => obj(s).name);
+qHtml = guard(qHtml, s => obj(s).name);
+owCard = guard(owCard, s => obj(s).name);
+
+// ---------- sidebar ----------
+function agent(s) {
+  const g = groupOf(s), r = rankOf(s.name), p = pct(s), n = planOf(s).length, l = live(s);
+  return `<div class="ag ${g} ${redOf(s.name) ? 'wred' : ''} ${VIEW === s.name ? 'on' : ''}" data-a="go" data-v="${esc(encodeURIComponent(s.name))}">
+    <div class="avwrap">${av(s.name, 36)}${r ? `<span class="rank r${r}">${r}</span>` : ''}</div>
+    <div class="grow"><div class="nm"${idTip(s.name)}>${esc(dn(s.name))}</div>
+      <div class="sub">${s._error ? '<span class="chip c-block">file broken</span>' : modelLine(s)}${arr(s._warnings).length ? '<span class="chip c-warn">warning</span>' : ''}</div>
+      ${n ? `<div class="pbar"><div class="bar"><i style="width:${p}%"></i></div><span class="mono" style="font-size:10.5px;color:var(--muted-foreground)">${nDone(s)}/${n}</span></div>` : ''}</div>
+    <div class="right"><span>${esc(dur(l.idle_s))}</span><span class="sdot ${g}"></span></div></div>`;
+}
+function grp(k, label, n, body, cls) {
+  if (!n) return '';
+  return `<div class="grp ${cls || ''}" data-a="fold" data-v="${k}" style="cursor:pointer;user-select:none"><span class="gchev" style="display:inline-block;transition:transform .15s;${CLOSED[k] ? '' : 'transform:rotate(90deg)'}">›</span>${label} <span class="mono">${n}</span></div>${CLOSED[k] ? '' : body}`;
+}
+const idleOf = s => { const v = live(s).idle_s; return v == null ? 1e12 : v; };
+function agentList() {
+  const xs = SNAP.sessions;
+  if (SORT === 'status') return GROUPS.map(([k, l]) => {
+    const g = xs.filter(s => groupOf(s) === k).sort((a, b) => (rankOf(a.name) || 99) - (rankOf(b.name) || 99) || idleOf(a) - idleOf(b));
+    return grp(k, l, g.length, g.map(agent).join(''), k);
+  }).join('');
+  const sorted = xs.slice().sort(SORT === 'priority' ? (a, b) => (rankOf(a.name) || 99) - (rankOf(b.name) || 99) || idleOf(a) - idleOf(b) : (a, b) => idleOf(a) - idleOf(b));
+  return xs.length ? `<div class="grp">${SORT === 'priority' ? 'Answer in this order' : 'Last active first'}</div>${sorted.map(agent).join('')}` : '';
+}
+function leaderRow() {
+  const L = SNAP.leader;
+  if (!L) return `<div class="ag leader" style="margin:0 0 8px;padding:6px 8px;align-items:center;cursor:default"><div class="grow"><div class="sub" style="margin:0"><b style="color:var(--foreground);font-weight:500">Leader</b>·<span>not started</span></div></div></div>`;
+  return `<div class="ag leader ${VIEW === L.name ? 'on' : ''}" data-a="go" data-v="${esc(encodeURIComponent(L.name))}" style="margin:0 0 8px;padding:6px 8px;align-items:center" title="Open the leader session">
+    ${av(L.name, 28)}<div class="grow"><div class="sub" style="margin:0"><b style="color:var(--foreground);font-weight:500">Leader</b>${L._error ? '<span class="chip c-block">file broken</span>' : modelLine(L) ? '·' + modelLine(L) : ''}</div></div><span class="mono" style="font-size:11px;color:var(--muted-foreground)">${esc(dur(live(L).idle_s))}</span></div>`;
+}
+function sidebar() {
+  const nQ = openQs().length + owQs().length, prs = prsAll(), nPr = prs.filter(p => !prMerged(p.url)).length;
+  const nav = (v, icon, label, n, warn) => `<a class="${VIEW === v ? 'on' : ''}" href="#${v}">${ic(icon)}${label}<span class="n ${warn ? '' : 'z'}">${n}</span></a>`;
+  const nf = SNAP.not_followed.map(n => `<div class="ag ${VIEW === n.hc ? 'on' : ''}" data-a="go" data-v="${esc(encodeURIComponent(n.hc))}"><div class="avwrap" style="width:36px;height:36px;display:grid;place-items:center;color:var(--muted-foreground)">${ic('term')}</div><div class="grow"><div class="nm">${esc(dn(n.name))}</div><div class="sub">${esc(n.hc)} · ${esc(n.msg || n.status || 'idle')}</div></div><div class="right"><span>${esc(dur(n.idle_s))}</span><span class="sdot done"></span></div></div>`).join('');
+  return `<aside class="side">
+   <div class="brand" style="padding-bottom:4px"><span class="logo">${ic('eye')}</span>Overwatch<span class="live" id="live" style="margin-left:auto;font-weight:400">${liveHtml()}</span><button class="sidetoggle" data-a="side" title="Hide the sidebar">${ic('panel')}</button></div>
+   ${leaderRow()}
+   <div class="navpanel"><nav class="nav">${nav('board', 'board', 'Board', nQ, nQ)}${nav('questions', 'q', 'Questions', nQ, nQ)}${nav('prs', 'pr', 'Pull requests', nPr)}${nav('archive', 'arch', 'Archive', SNAP.archived.length)}</nav></div>
+   <div class="agentpanel">
+    <div class="ahead"><span class="t">Agents</span><div class="sort">${[['status', 'Status'], ['priority', 'Priority'], ['recent', 'Recent']].map(([k, l]) => `<button class="${SORT === k ? 'on' : ''}" data-a="sort" data-v="${k}">${l}</button>`).join('')}</div></div>
+    <div class="agents">${agentList()}${grp('fin', 'Finished today', finOf().length, finOf().map(x => `<div class="ag ${VIEW === 'archive' && ARG === x.name ? 'on' : ''}" data-a="go" data-v="archive/${esc(encodeURIComponent(x.name))}">${av(x.name, 36)}<div class="grow"><div class="nm">${esc(dn(x.name))}</div><div class="sub">${esc((x.summary || x.goal || '').slice(0, 60))}</div></div><div class="right"><span class="sdot done"></span></div></div>`).join(''))}${grp('nf', 'Not followed', SNAP.not_followed.length, nf)}</div>
+    <div class="sidefoot" style="margin:0 -10px;padding:8px 18px"><span>${SNAP.sessions.length} agent${SNAP.sessions.length === 1 ? '' : 's'}</span><span style="color:var(--warning-foreground)">${openQs().length} need you</span><button class="iconbtn" style="margin-left:auto;height:26px" data-a="theme" title="${document.documentElement.classList.contains('dark') ? 'Dark mode. Click for light.' : 'Light mode. Click for dark.'}">${ic(document.documentElement.classList.contains('dark') ? 'moon' : 'sun')}</button></div>
+   </div></aside>`;
+}
+const liveHtml = () => CONNECTED ? '<span class="dot"></span>Live' : '<span class="dot" style="background:var(--warning)"></span>Reconnecting…';
+
+// ---------- views ----------
+const topbar = (title, extra) => `<div class="top"><h1>${title}</h1>${extra ? `<span style="margin-left:auto" class="muted">${extra}</span>` : ''}</div>`;
+function sessionCard(s) {
+  const g = groupOf(s), p = pct(s), n = planOf(s).length, np = planOf(s).find(x => !x.done), [t, txt] = lastLog(s);
+  return `<div class="card" style="cursor:pointer" data-a="go" data-v="${esc(encodeURIComponent(s.name))}">
+   <div class="s-top">${av(s.name, 40)}<div style="min-width:0"><div class="s-name">${esc(dn(s.name))}</div><div class="muted" style="font-size:12.5px">${esc(s.goal || '')}</div></div><span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${badges(s)}${g === 'broken' ? '' : `<span class="chip ${GROUP_CHIP[g][0]}">${GROUP_CHIP[g][1]}</span>`}</span></div>
+   ${s._error ? `<div class="errtext">${esc(s._error)}</div>` : `
+   ${n ? `<div class="prog" style="margin-top:10px"><div class="bar"><i style="width:${p}%"></i></div><span class="mono">${nDone(s)}/${n} · ${p}%</span></div><div class="meta"><span>Next: ${esc(np ? np.step : 'all done')}</span></div>` : ''}
+   ${arr(s.links).length ? `<div class="links" onclick="event.stopPropagation()">${linkBlock(s)}</div>` : ''}
+   ${txt ? `<div class="last"><span class="mono">${esc(t)}</span><span>${esc(txt)}</span></div>` : ''}`}</div>`;
+}
+sessionCard = guard(sessionCard, s => obj(s).name);
+// ---------- overview ----------
+const workOf = s => { const pl = planOf(s), i = nowStep(s), act = s.status === 'working' && i >= 0;
+  return {done: pl.filter(p => p.done), now: act ? [pl[i]] : [], todo: pl.filter((p, j) => !p.done && !(act && j === i))}; };
+const decsOf = s => arr(s.decisions_taken).filter(d => d && typeof d === 'object' && d.text);
+const decsOpen = s => decsOf(s).filter(d => !d.agreed_by_user && d.status !== 'overridden'); // read and agreed or overridden: out of the list
+const prGroup = p => { const c = p.info.color; if (c === 'merged' || c === 'closed') return 'merged'; if (p.merge === 'auto') return 'auto'; if (c === 'green' || p.status === 'needs_user') return 'approve'; return 'ci'; };
+const PRG = [['approve', 'Needs your approval', 'c-needs'], ['auto', 'Allowed to merge when green', 'c-ok'], ['ci', 'Waiting on CI or failed', 'c-work'], ['merged', 'Merged', 'c-done']];
+const PRHELP = {approve: 'CI is green. Only you merge.', auto: 'You approved. The leader merges when CI is green.', ci: 'Checks still run, or one failed. You can approve while CI runs. The leader waits for green.', merged: ''};
+function prsOf(list) { const o = []; for (const s of list) for (const l of arr(s.links)) if (l && l.kind === 'pr' && typeof l.url === 'string' && !o.find(x => x.url === l.url)) o.push({url: l.url, label: l.label, merge: l.merge, status: l.status, s: s.name, info: obj(SNAP.prs[l.url])}); return o; }
+function awayBanner() { const a = obj(SNAP.away); if (!(a.on || a.away || a.active)) return '';
+  return `<div class="awaybar">${ic('eye')}<b>Away mode is on.</b> The leader and the sessions decide for you. Every decision shows under "Answered without you".${a.since ? ` <span class="muted">Since ${esc(stamp(a.since))}.</span>` : ''}</div>`; }
+function tldrBox(list, extra) {
+  let d = 0, n = 0, t = 0; for (const s of list) { const w = workOf(s); d += w.done.length; n += w.now.length; t += w.todo.length; }
+  const tot = d + n + t, pc = tot ? Math.round(100 * d / tot) : 0, P = prsOf(list.concat(extra || [])), cnt = k => P.filter(p => prGroup(p) === k).length;
+  const q = list.reduce((a, s) => a + qsOf(s).filter(x => x.status === 'open').length, 0), dec = list.reduce((a, s) => a + decsOpen(s).length, 0) + owQs().filter(({s}) => list.includes(s)).length;
+  const b = [q ? `<b>${q} question${q > 1 ? 's' : ''} wait for you.</b>` : 'No question waits for you.'];
+  if (list.length > 1) b.push(`${list.filter(s => groupOf(s) === 'work').length} sessions working, ${list.filter(s => groupOf(s) === 'needs').length} need you, ${list.filter(s => groupOf(s) === 'block').length} blocked, ${list.filter(s => groupOf(s) === 'done').length} done.`);
+  else b.push(esc(cap(s0(list).summary || s0(list).status || '')));
+  const hot = list.filter(s => groupOf(s) === 'block' || num(live(s).ctx) >= 50);
+  if (list.length > 1 && hot.length) b.push(`<b>Check:</b> ${hot.map(s => `${esc(dn(s.name))} (${groupOf(s) === 'block' ? 'blocked' : 'context ' + num(live(s).ctx) + '%'})`).join(', ')}.`);
+  if (dec) b.push(`${dec} decision${dec > 1 ? 's' : ''} taken without you. Check them.`);
+  b.push(`${cnt('approve')} PR${cnt('approve') === 1 ? '' : 's'} need your approval, ${cnt('auto')} merge when green, ${cnt('ci')} wait on CI. ${cnt('merged')} merged since the sessions started.`);
+  b.push(`${d} of ${tot} steps done in the open sessions (${pc}%).`);
+  return `<div class="card tldr"><ul>${b.map(x => `<li>${x}</li>`).join('')}</ul><div class="stbar"><i class="d" style="width:${tot ? 100 * d / tot : 0}%"></i><i class="n" style="width:${tot ? 100 * n / tot : 0}%"></i></div><div class="stleg"><span><s class="d"></s>${d} done</span><span><s class="n"></s>${n} in progress</span><span><s></s>${t} to do</span></div></div>`;
+}
+const s0 = l => l[0] || {};
+function askRows(list) {
+  const rows = [];
+  for (const s of list) for (const q of qsOf(s)) if (q.status === 'open' || isResend(q)) rows.push({s, q});
+  rows.sort((a, b) => Date.parse(a.q.asked) - Date.parse(b.q.asked));
+  const other = list.filter(s => s.status !== 'done' && !qsOf(s).some(q => q.status === 'open') && obj(s.wait).since && obj(s.wait).for);
+  return `<div class="section"><div class="label">Questions for you <span class="c">${rows.length + other.length}</span></div><div class="stack">
+   ${rows.map(({s, q}) => `<div class="card orow click" data-pop="1" data-s="${esc(s.name)}" data-q="${esc(q.id)}">${av(s.name, 28)}<div class="grow"><div class="otext">${esc(q.text)}</div><div class="muted osub">${esc(dn(s.name))} · ${esc(cap(q.kind || 'question'))} · waiting ${esc(age(q.asked))}</div></div>${q.away ? '<span class="chip c-kind">Asked while away</span>' : ''}${arr(q._gaps).length ? '<span class="chip c-needs">thin context</span>' : ''}<span class="chip c-needs">Open</span>${ic('eye')}</div>`).join('')}
+   ${other.map(s => `<div class="card orow click" data-a="go" data-v="${esc(encodeURIComponent(s.name))}">${av(s.name, 28)}<div class="grow"><div class="otext">${esc(obj(s.wait).for)}</div><div class="muted osub">${esc(dn(s.name))} · waiting ${esc(age(obj(s.wait).since))}</div></div><span class="chip c-needs">Action</span></div>`).join('')}
+   ${rows.length + other.length ? '' : '<div class="emptyline">Nothing waits for you.</div>'}</div></div>`;
+}
+function decRows(list) {
+  const ds = [];
+  for (const s of list) for (const d of decsOpen(s)) ds.push({s, d});
+  ds.sort((a, b) => String(b.d.at).localeCompare(String(a.d.at)));
+  const ow = owQs().filter(({s}) => list.includes(s));
+  const n = ds.length + ow.length;
+  return `<div class="section"><div class="label lr">Answered without you <span class="c">${n}</span>${ow.length > 1 ? `<button class="btn" data-a="confirmall" ${CALL ? 'disabled' : ''}>${ic('check')}Confirm all ${ow.length}</button>` : ''}${ds.length > 1 ? `<button class="btn" data-a="decagreeall">${ic('check')}Agree with all ${ds.length}</button>` : ''}</div><div class="stack">
+   ${ow.map(({s, q}) => owCard(s, q, true)).join('')}
+   ${ds.map(({s, d}) => { const k = dkey(s.name, 'dec/' + (d.id || '')), ov = d.status === 'overridden';
+     return `<div class="card orow dec"><div class="grow"><div class="otext">${esc(d.text)}</div><div class="muted osub">${esc(dn(s.name))} · decided by ${esc(d.by || 'overwatch')}${d.at ? ' · ' + esc(stamp(d.at)) : ''}${d.why ? ' · ' + esc(d.why) : ''}</div>
+      ${OPEN.has('decover/' + k) ? inputRow('decover/' + k, 'decover', 'Override', 'Type the new decision…', s.name, 'dec/' + (d.id || '')) : ''}</div>
+      <button class="btn" data-a="toggle" data-v="decover/${esc(k)}">Override</button><button class="btn primary" data-a="decagree" data-s="${esc(s.name)}" data-q="${esc(d.id || '')}" ${BUSY.has(k) ? 'disabled' : ''}>${ic('check')}Agree</button></div>`; }).join('')}
+   ${n ? '' : '<div class="emptyline">Nothing was decided for you.</div>'}</div></div>`;
+}
+function colsHtml(list, many) {
+  if (many) return `<div class="section"><div class="label">Progress by session</div><div class="stack">${list.map(s => { const w = workOf(s), n = w.done.length + w.now.length + w.todo.length, nx = (w.now[0] || w.todo[0] || {}).step;
+    return `<div class="card orow click" data-a="go" data-v="${esc(encodeURIComponent(s.name))}">${av(s.name, 28)}<div class="grow"><div class="otext">${esc(dn(s.name))} <span class="chip ${GROUP_CHIP[groupOf(s)][0]}">${GROUP_CHIP[groupOf(s)][1]}</span></div><div class="muted osub">${w.now[0] ? 'Now: ' : 'Next: '}${esc(nx || 'all steps done')}</div></div><div class="prog" style="width:180px;flex:none"><div class="bar"><i style="width:${pct(s)}%"></i></div><span class="mono">${w.done.length}/${n}</span></div></div>`; }).join('')}</div></div>`;
+  const g = {done: [], now: [], todo: []}; for (const s of list) { const w = workOf(s); for (const k of ['done', 'now', 'todo']) for (const p of w[k]) g[k].push({p, s}); }
+  const LIM = many ? 8 : 99;
+  const col = (t, k, ico) => `<div class="card ocol"><div class="chead">${ic(ico)}${t}<span class="mono muted">${g[k].length}</span></div><ul>${g[k].slice(0, LIM).map(x => `<li>${many ? `<span class="who">${esc(x.s.name)}</span>` : ''}<span>${esc(x.p.step)}</span></li>`).join('') || '<li class="muted">Nothing.</li>'}${g[k].length > LIM ? `<li class="muted">+ ${g[k].length - LIM} more</li>` : ''}</ul></div>`;
+  return `<div class="section"><div class="label">Progress</div><div class="ocols">${col('Done', 'done', 'check')}${col('In progress', 'now', 'spark')}${col('To do', 'todo', 'todo')}</div></div>`;
+}
+function prsBlock(list, extra, ro) {
+  const P = prsOf(list.concat(extra || []));
+  return `<div class="section"><div class="label">Pull requests <span class="c">${P.length}</span></div>${P.length ? '' : '<div class="emptyline">No pull requests.</div>'}${PRG.map(([k, l, cl]) => { const xs = P.filter(p => prGroup(p) === k); if (!xs.length) return '';
+   const rows = xs.length ? xs.map(p => `<div class="card orow"><span class="ci ${{green:'g', yellow:'y', red:'r', merged:'m', closed:'x'}[p.info.color] || 'n'}"></span><div class="grow"><div class="otext"><a class="prt" ${safeUrl(p.url) ? `href="${esc(p.url)}" ` : ''}target="_blank" rel="noopener">${esc(p.info.title || p.label || p.url)}</a></div><div class="muted osub mono">${esc(String(p.url).replace(/^https?:\/\/github\.com\//, ''))} · <a class="sess" href="#${encodeURIComponent(p.s)}">${esc(dn(p.s))} ›</a></div></div>${!ro && (k === 'approve' || (k === 'ci' && p.info.color !== 'red')) ? `<button class="btn primary" style="margin-left:auto" data-a="prapprove" data-s="${esc(p.s)}" data-q="${esc(p.url)}" ${BUSY.has(dkey(p.s, p.url)) ? 'disabled' : ''}>${ic('check')}Approve merge</button>` : ''}</div>`).join('') : '<div class="emptyline" style="padding:2px 0 8px">None.</div>';
+   const head = `<div class="pgh"><span class="chip ${cl}">${l}</span><span class="mono muted">${xs.length}</span><span class="muted">${PRHELP[k]}</span></div>`;
+   return k === 'merged' && xs.length ? `<details class="pgrp" data-t="pr-merged"><summary style="list-style:none;cursor:pointer">${head}</summary>${rows}</details>` : `<div class="pgrp">${head}${rows}</div>`; }).join('')}</div>`;
+}
+const overviewHtml = (list, extra) => tldrBox(list, extra) + askRows(list) + decRows(list) + colsHtml(list, list.length > 1) + prsBlock(list, extra);
+function quickBox() {
+  const L = SNAP.leader; if (!L || L._error || !L.hc) return '';
+  return `<div class="card quick">${ic('msg')}<textarea rows="1" data-d="quick" data-enter placeholder="Quick message to the leader (${esc(dn(L.name))}). Enter sends.">${esc(DRAFT.quick || '')}</textarea><button class="btn primary" data-a="quick" ${BUSY.has('quick') ? 'disabled' : ''}>Send</button></div>`;
+}
+
+// ---------- closing a session must not lose information ----------
+const finOf = () => arr(SNAP.finished).filter(x => x && typeof x === 'object' && x.name);
+const doneOpen = () => SNAP.sessions.filter(s => !s._error && s.status === 'done');
+function finRows() {
+  const fin = finOf(), waitingClose = doneOpen();
+  return `${waitingClose.length ? `<div class="section"><div class="label">Done, waiting for your close <span class="c">${waitingClose.length}</span></div><div class="stack">${waitingClose.map(s => `<div class="card orow">${av(s.name, 28)}<div class="grow"><div class="otext">${esc(dn(s.name))} <span class="chip c-ok">done, waiting for your close</span></div><div class="muted osub">${esc(s.summary || s.goal || '')}</div></div><a class="btn" href="#${encodeURIComponent(s.name)}">Details</a><button class="btn primary" data-a="close" data-s="${esc(s.name)}">${ic('check')}Close</button></div>`).join('')}</div></div>` : ''}
+   ${fin.length ? `<div class="section"><div class="label foldlabel" data-a="fold" data-v="finboard"><span class="gchev" style="display:inline-block;transition:transform .15s;${CLOSED.finboard ? '' : 'transform:rotate(90deg)'}">›</span>Finished today <span class="c">${fin.length}</span><span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">${CLOSED.finboard ? 'Click to show' : 'Click to hide'}</span></div>${CLOSED.finboard ? '' : `<div class="stack">${fin.map(s => `<div class="card orow click" data-a="go" data-v="archive/${esc(encodeURIComponent(s.name))}">${av(s.name, 28)}<div class="grow"><div class="otext">${esc(dn(s.name))}</div><div class="muted osub">${esc(s.summary || s.goal || '')}</div></div><span class="fmeta muted mono">${prsOf([s]).length} PR · ${planOf(s).length} steps</span></div>`).join('')}</div>`}</div>` : ''}`;
+}
+function finishedView(s) {
+  const plan = planOf(s), log = arr(s.log).slice().reverse(), decs = decsOf(s);
+  return `<main class="main"><div class="shead"><div class="row1" style="min-height:34px"><span class="crumbs"><a href="#board">Board</a><span class="muted">/</span><b>${esc(dn(s.name))}</b></span>
+   <span style="margin-left:auto;display:flex;gap:6px"><button class="btn" data-a="reopen" data-s="${esc(s.name)}">${ic('term')}Reopen</button></span></div>
+   <div class="row1" style="margin:8px 0 12px">${av(s.name, 36)}<div><span class="chip c-done">Finished${s.archived_at ? ' · ' + esc(stamp(s.archived_at)) : ''}</span><div class="meta2" style="margin-top:2px">${esc(s.goal || '')}</div></div></div></div>
+   <div class="detail"><div class="section" style="margin-top:16px"><div class="label">Summary</div><div class="card">${esc(s.summary || 'No summary.')}</div></div>
+   <div class="section"><div class="label">Plan <span class="c">${nDone(s)}/${plan.length}</span></div><div class="card">${planList(plan, -1)}</div></div>
+   ${decs.length ? `<div class="section"><div class="label">Decisions <span class="c">${decs.length}</span></div><div class="stack">${decs.map(d => `<div class="card orow"><div class="grow"><div class="otext">${esc(d.text)}</div><div class="muted osub">decided by ${esc(d.by || 'overwatch')}${d.why ? ' · ' + esc(d.why) : ''}</div></div></div>`).join('')}</div></div>` : ''}
+   ${prsBlock([s], [], true)}
+   <div class="section"><div class="label">Log</div><div class="card log">${logRows(log)}</div></div></div></main>`;
+}
+function board() {
+  const foll = SNAP.sessions.filter(s => !s._error), all = openQs();
+  return `<main class="main">${topbar('Board', all.length ? `Next up: <b style="color:var(--foreground)">${esc(all[0].s.name)}</b>` : '')}<div class="content">${awayBanner()}${quickBox()}${finRows()}${overviewHtml(foll, SNAP.leader && !SNAP.leader._error ? [SNAP.leader] : [])}${SNAP.sessions.some(s => s._error) ? `<div class="section"><div class="label">Broken files</div>${SNAP.sessions.filter(s => s._error).map(sessionCard).join('')}</div>` : ''}</div></main>`;
+}
+function questionsView() {
+  const oq = openQs(), ow = owQs();
+  return `<main class="main">${topbar('Questions')}<div class="content">
+   <div class="section"><div class="label">Needs your answer <span class="c">${oq.length}</span></div><div class="stack">${oq.length ? oq.map(({s, q}) => openCard(s, q, false, true)).join('') : '<div class="emptyline">Nothing waits for you.</div>'}</div></div>
+   <div class="section"><div class="label lr">Overwatch answered · check them <span class="c">${ow.length}</span>${ow.length ? `<button class="btn" data-a="confirmall" ${CALL ? 'disabled' : ''}>${ic('check')}Confirm all ${ow.length}</button>` : ''}</div><div class="stack">${ow.length ? ow.map(({s, q}) => owCard(s, q, true)).join('') : '<div class="emptyline">Nothing to check.</div>'}</div></div></div></main>`;
+}
+function prsView() {
+  return `<main class="main">${topbar('Pull requests')}<div class="content">${prsBlock(allSessions().filter(s => !s._error))}</div></main>`;
+}
+function archiveView() {
+  const a = SNAP.archived.slice().sort((x, y) => String(y.updated).localeCompare(String(x.updated)));
+  return `<main class="main">${topbar('Archive')}<div class="content"><div class="section"><div class="label">Done sessions <span class="c">${a.length}</span></div><div class="grid">${a.length ? a.map(x => `<div class="card" style="cursor:pointer" data-a="go" data-v="archive/${esc(encodeURIComponent(x.name))}"><div class="s-top">${av(x.name, 40)}<div style="min-width:0"><div class="s-name">${esc(dn(x.name))}</div><div class="muted" style="font-size:12.5px">${esc(x.goal || '')}</div></div><span class="chip c-done" style="margin-left:auto">${esc(shortDate(x.updated) || 'Archived')}</span></div></div>`).join('') : '<div class="emptyline">Nothing archived yet.</div>'}</div></div></div></main>`;
+}
+function archiveItem(name) {
+  const fs = finOf().find(x => x.name === name); if (fs) return finishedView(fs);
+  const x = SNAP.archived.find(a => a.name === name);
+  return `<main class="main"><div class="shead"><div class="row1" style="min-height:34px"><span class="crumbs"><a href="#archive">Archive</a><span class="muted">/</span><b>${esc(dn(name))}</b></span></div>
+   <div class="row1" style="margin:8px 0 12px">${av(name, 36)}<div><span class="chip c-done">Archived${x && x.updated ? ' · ' + esc(shortDate(x.updated)) : ''}</span><div class="meta2" style="margin-top:2px">${esc(x ? x.goal || '' : 'Not in the archive any more.')}</div></div></div></div>
+   <div class="detail"><div class="section" style="margin-top:16px"><div class="label">State</div><div class="card emptyline">Read-only. The archive keeps the goal and the last update date.</div></div></div></main>`;
+}
+function sessionHead(s) {
+  const g = groupOf(s), r = rankOf(s.name), l = live(s);
+  const meta = [`<span class="mono">${esc(s.hc || 'no terminal')}</span>`, esc([l.model, l.effort].filter(Boolean).join(' ')), num(l.ctx) !== null ? `<span class="${ctxCls(l.ctx)}">context ${num(l.ctx)}%</span>` : '', num(l.idle_s) !== null ? 'idle ' + dur(l.idle_s) : ''].filter(Boolean).join(' · ');
+  return `<div class="shead">
+   <div class="row1" style="min-height:34px"><span class="crumbs"><a href="#board">Board</a><span class="muted">/</span><b>${esc(dn(s.name))}</b></span>
+    <span style="margin-left:auto;display:flex;gap:6px"><button class="btn" data-a="open" data-s="${esc(s.name)}">${ic('term')}Open in herdr</button>${isLeader(s.name) ? '' : s.status === 'done' ? `<button class="btn primary" data-a="close" data-s="${esc(s.name)}">${ic('check')}Close</button>` : `<button class="btn" data-a="archive" data-s="${esc(s.name)}" title="Close the terminal and move this session to the archive.">${ic('arch')}Archive</button>`}${s._error ? '' : `<button class="btn" data-a="message">${ic('msg')}Message</button>`}</span></div>
+   <div class="row1" style="margin-top:8px">${av(s.name, 36)}<div style="min-width:0">
+     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${isLeader(s.name) && !s._error ? '<span class="chip c-kind">Leader</span>' : `<span class="chip ${GROUP_CHIP[g][0]}">${GROUP_CHIP[g][1]}</span>`}${badges(s, true)}${r ? `<span class="chip c-needs">#${r} in queue</span>` : ''}<span class="meta2">${meta}</span></div>
+     <div class="meta2" style="margin-top:2px">${esc(s.goal || '')}</div></div></div>
+   <div class="tabs"><button class="${TAB === 'state' ? 'on' : ''}" data-a="tab" data-v="state">Overview</button>${s._error ? '' : `<button class="${TAB === 'chat' ? 'on' : ''}" data-a="tab" data-v="chat">Chat</button>`}</div></div>`;
+}
+const planList = (plan, now) => plan.length ? `<ul class="steps">${plan.map((x, i) => `<li><span class="tick ${x.done ? 'd' : i === now ? 'now' : ''}">${x.done ? ic('check') : ''}</span><span class="${x.done ? 'muted' : ''}">${esc(x.step)}</span>${i === now ? '<span class="chip c-work" style="margin-left:auto">Now</span>' : ''}</li>`).join('')}</ul>` : '<div class="emptyline">No plan yet.</div>';
+const logRows = log => log.length ? log.map(x => { const [t, txt] = logLine(x); return `<div><span class="mono muted">${esc(t)}</span><span>${esc(txt)}</span></div>`; }).join('') : '<div class="emptyline">Empty.</div>';
+function stateTab(s) {
+  if (s._error) return `<div class="section" style="margin-top:16px"><div class="label">This file is broken</div><div class="card"><div class="errtext" style="margin-top:0">${esc(s._error)}</div><div class="muted" style="margin-top:8px;font-size:12.5px">${esc(s._file || '')}</div></div></div>`;
+  const plan = planOf(s), now = nowStep(s), cu = obj(s.catch_up), since = arr(cu.since), l = live(s);
+  const mine = qsOf(s), open = mine.filter(q => q.status === 'open' || isResend(q)), ow = mine.filter(q => q.status === 'answered-by-overwatch' && !q.confirmed);
+  const done = mine.filter(q => (q.status === 'answered-by-user' && !isResend(q)) || (q.status === 'answered-by-overwatch' && q.confirmed)).sort((a, b) => String(b.answered_at).localeCompare(String(a.answered_at))).slice(0, 5);
+  const recs = arr(l.records);
+  const log = arr(s.log).slice().reverse();
+  const next = isLeader(s.name) ? null : nextName(s.name);
+  const w = arr(s._warnings);
+  return `<div style="height:16px"></div>${overviewHtml([s])}
+   ${w.length ? `<div class="section" style="margin-top:16px"><div class="label">Warnings <span class="c">${w.length}</span></div><div class="card" style="border-left:3px solid #ea580c">${w.map(x => `<div class="errtext" style="margin:0;color:#9a3412">${esc(x)}</div>`).join('')}</div></div>` : ''}
+   <div class="section" style="margin-top:16px"><div class="label">Catch up</div><div class="card"><dl class="catch" style="margin:0">
+    <dt>Where it is</dt><dd>${plan.length ? `${nDone(s)} of ${plan.length} steps done. Now: <b>${esc(now >= 0 ? plan[now].step : 'all done')}</b>.` : esc(s.summary || 'No plan yet.')}</dd>
+    ${since.length ? `<dt>Since you looked</dt><dd>${since.map(esc).join('<br>')}</dd>` : s.summary && plan.length ? `<dt>Summary</dt><dd>${esc(s.summary)}</dd>` : ''}
+    ${cu.stake ? `<dt>Why it matters</dt><dd>${esc(cu.stake)}</dd>` : ''}
+    ${arr(s.links).length ? `<dt>Open these</dt><dd style="display:flex;flex-direction:column;gap:4px">${linkBlock(s)}</dd>` : ''}
+   </dl></div></div>
+   ${open.map((q, i) => s.status === 'done' ? `<div class="section"><div class="label">Open when the session ended</div><div class="card"><b>${esc(q.text)}</b><div class="muted">The session is done. This question is read-only.</div></div></div>` : `<div class="section"><div class="label">Needs your answer</div>${openCard(s, q, i === 0, false)}</div>`).join('')}
+   ${ow.map(q => `<div class="section"><div class="label">Overwatch answered</div>${owCard(s, q, false)}</div>`).join('')}
+   ${done.length ? `<div class="section"><div class="label">Answered</div><div class="card">${done.map(q => `<div class="run"><span style="flex:1"><b>${esc(q.text)}</b><br><span class="muted">${esc(q.answer)} · ${esc(q.answered_by || '')}</span></span>${q.delivery ? `<span class="chip ${q.delivery === 'delivered' ? 'c-ok' : q.delivery === 'queued' ? 'c-needs' : 'c-block'}">${esc(String(q.delivery).replace('_', ' '))}</span>` : ''}${q.confirmed ? '<span class="chip c-done">confirmed</span>' : ''}</div>`).join('')}</div></div>` : ''}
+   ${recs.length ? `<div class="section"><div class="label">Running now <span class="c">${recs.length}</span></div><div class="card">${recs.map(r => `<div class="run"><span class="muted">${ic('term')}</span><span class="chip c-done">Task</span><span style="flex:1">${esc(r.title || r.id)}</span><span class="sdot ${r.state === 'working' ? 'work' : 'done'}"></span></div>`).join('')}</div></div>` : ''}
+   ${plan.length || log.length ? `<div class="two">
+    <div><div class="label">Plan <span class="c">${nDone(s)}/${plan.length} · ${pct(s)}%</span></div><div class="card">${planList(plan, now)}</div></div>
+    <div><div class="label">Log</div><div class="card log">${logRows(log)}</div></div></div>` : ''}
+   ${next ? `<div class="foot"><span class="muted">After you answer:</span><button class="btn primary" data-a="go" data-v="${esc(encodeURIComponent(next))}">Next: ${esc(next)} ›</button>
+    <span style="margin-left:auto" class="muted"><span class="kbd">1</span>–<span class="kbd">9</span> answer · <span class="kbd">J</span>/<span class="kbd">K</span> next / previous · <span class="kbd">B</span> board</span></div>` : ''}`;
+}
+
+// chat
+let CHAT = {key: null, es: null, data: null, fresh: false, timer: null};
+function toolsSummary(calls) {
+  const n = {};
+  for (const c of calls) { const t = obj(c).tool || 'tool'; n[t] = (n[t] || 0) + 1; }
+  const parts = [n.Bash ? `Ran ${n.Bash} shell command${n.Bash > 1 ? 's' : ''}` : '', n.Read ? `Read ${n.Read} file${n.Read > 1 ? 's' : ''}` : '',
+    (n.Edit || n.Write) ? `Edited ${(n.Edit || 0) + (n.Write || 0)} file${(n.Edit || 0) + (n.Write || 0) > 1 ? 's' : ''}` : '',
+    (n.Grep || n.Glob) ? `Searched ${(n.Grep || 0) + (n.Glob || 0)} time${(n.Grep || 0) + (n.Glob || 0) > 1 ? 's' : ''}` : ''];
+  const other = Object.keys(n).filter(k => !['Bash', 'Read', 'Edit', 'Write', 'Grep', 'Glob'].includes(k)).map(k => `${n[k]} ${k}`);
+  const txt = parts.concat(other).filter(Boolean);
+  return txt.join(', ') || 'Tool calls';
+}
+function chatItems(name, items) {
+  return items.map((m, i) => {
+    if (m.kind === 'tools') return `<details class="tool" data-t="${i}" ${TOOLS.has(i) ? 'open' : ''}><summary><span class="chev">›</span>${esc(toolsSummary(arr(m.calls)))}</summary><div class="calls">${arr(m.calls).map(c => `<div class="call"><span class="k">${esc(obj(c).tool)}</span><code>${esc(obj(c).input)}</code><span class="r">${esc(obj(c).result)}</span></div>`).join('')}</div></details>`;
+    if (m.kind === 'you') return `<div class="msg you"><div class="who"><span>You</span><span class="mono">${esc(stamp(m.ts))}</span></div>${md(m.text)}</div>`;
+    return `<div class="msg cl">${av(name, 30)}<div class="body"><div class="who"><span>${esc(name)}</span><span class="mono">${esc(stamp(m.ts))}</span></div>${md(m.text)}</div></div>`;
+  }).join('');
+}
+function chatTab(name, hc, s, nf) {
+  const l = s ? live(s) : {status: nf.status, idle_s: nf.idle_s}, d = CHAT.data, k = 'msg/' + name;
+  const blocked = l.status === 'blocked', recs = arr(l.records);
+  let body;
+  if (!d) body = '<div class="muted" style="padding:18px 0">Loading…</div>';
+  else if (d.mode === 'screen') body = `<div class="card screen">${esc(d.text)}</div>`;
+  else body = `<div class="chat">${arr(d.items).length >= 50 ? '<div class="muted" style="text-align:center;font-size:12.5px">Showing the last 50 messages</div>' : ''}${arr(d.items).length ? chatItems(name, d.items) : '<div class="emptyline" style="text-align:center">No messages yet.</div>'}</div>`;
+  const scr = d && d.mode === 'screen';
+  return `<div class="chatbar"><span class="sdot ${l.status === 'working' ? 'work' : l.status === 'blocked' ? 'block' : 'done'}"></span>${esc(cap(l.status || 'unknown'))}${s && modelLine(s) ? ' · ' + modelLine(s) : ''}${recs.length ? `<span class="chip c-work">${recs.length} running</span>` : ''}<span style="margin-left:auto">${scr ? 'Screen from <code class="mono">hc read</code>' : 'Live while this tab is open'}</span></div>
+   ${body}
+   <div class="compose"><div class="box"><textarea rows="1" data-d="${esc(k)}" data-enter id="compose" ${blocked ? 'disabled' : ''} placeholder="${blocked ? 'The session waits on a dialog: open it in herdr' : `Message ${esc(name)}…  (sent with hc send)`}">${esc(DRAFT[k] || '')}</textarea><button class="btn primary" data-a="send" data-s="${esc(hc || name)}" ${blocked || BUSY.has(k) ? 'disabled' : ''}>Send</button></div>
+   ${dlv(k)}<div class="muted" style="font-size:11.5px;margin-top:6px">Enter sends · Shift+Enter new line · a dialog in the session blocks sending: open it in herdr</div></div>`;
+}
+function sessionView(s) {
+  if (TAB === 'chat' && s._error) TAB = 'state';
+  return `<main class="main">${sessionHead(s)}<div class="detail" style="padding-top:4px">${TAB === 'chat' ? chatTab(s.name, s.name, s) : stateTab(s)}</div></main>`;
+}
+function nfView(n) {
+  return `<main class="main"><div class="shead">
+   <div class="row1" style="min-height:34px"><span class="crumbs"><a href="#board">Board</a><span class="muted">/</span><b>${esc(dn(n.name))}</b></span><span style="margin-left:auto;display:flex;gap:6px"><button class="btn" data-a="open" data-s="${esc(n.hc)}">${ic('term')}Open in herdr</button><button class="btn" data-a="dismiss" data-s="${esc(n.hc)}" title="Close the terminal and hide it from the board.">${ic('arch')}Archive</button></span></div>
+   <div class="meta2" style="margin:6px 0 0"><span class="mono">${esc(n.hc)}</span> · ${esc(n.title || '')} · not followed: no state file, so there is no State tab.</div>
+   <div class="tabs"><button class="on">Chat</button></div></div>
+   <div class="detail" style="padding-top:4px">${chatTab(n.name, n.hc, null, n)}</div></main>`;
+}
+
+// ---------- draw ----------
+function resolve() { // which view the route points at
+  if (VIEW === 'board') return {t: 'board'};
+  if (VIEW === 'questions') return {t: 'questions'};
+  if (VIEW === 'prs') return {t: 'prs'};
+  if (VIEW === 'archive') return ARG ? {t: 'archiveItem', name: ARG} : {t: 'archive'};
+  const s = sessOf(VIEW); if (s) return {t: 'session', s};
+  const n = nfOf(VIEW); if (n) return {t: 'nf', n};
+  return {t: 'board'};
+}
+function draw() {
+  markSeen();
+  const root = document.getElementById('root');
+  const sc = document.querySelector('.detail,.content'), ag = document.querySelector('.agents');
+  const scTop = sc ? sc.scrollTop : 0, scNear = sc ? sc.scrollHeight - sc.clientHeight - sc.scrollTop < 80 : false, agTop = ag ? ag.scrollTop : 0;
+  const ae = document.activeElement, fk = ae && ae.dataset && ae.dataset.d, fs = fk ? ae.selectionStart : 0;
+  const fi = fk ? [...document.querySelectorAll(`[data-d="${CSS.escape(fk)}"]`)].indexOf(ae) : -1; // the same draft can show in the band and in a card
+  const ak = !fk && ae && root.contains(ae) && ae.dataset && ae.dataset.a ? ['a', 's', 'q', 'i'].filter(x => ae.dataset[x] != null).map(x => `[data-${x}="${CSS.escape(ae.dataset[x])}"]`).join('') : ''; // a focused button keeps the focus across a snapshot
+  const ai = ak ? [...root.querySelectorAll(ak)].indexOf(ae) : -1;
+  const r = resolve();
+  let main;
+  try { main = {board, questions: questionsView, prs: prsView, archive: archiveView, archiveItem: () => archiveItem(r.name), session: () => sessionView(r.s), nf: () => nfView(r.n)}[r.t](); }
+  catch (e) { main = `<main class="main"><div class="content"><div class="card"><b>The board could not draw this page.</b><div class="muted" style="margin-top:6px">${esc(e && e.message)}. Your sessions are safe: the state files did not change. Reload the page. If this repeats, tell the leader.</div></div></div></main>`; }
+  root.innerHTML = `<div class="app ${SIDE_OFF ? 'collapsed' : ''}">${sidebar()}${main}</div><button class="sidetoggle open" data-a="side" title="Show the sidebar">${ic('panel')}</button>`;
+  drawPop();
+  const nsc = document.querySelector('.detail,.content'), nag = document.querySelector('.agents');
+  if (nag) nag.scrollTop = agTop;
+  const route = location.hash;
+  if (nsc) nsc.scrollTop = route !== LASTROUTE ? (CHAT.key ? 1e9 : 0) : (CHAT.key && (scNear || CHAT.fresh) ? 1e9 : scTop);
+  LASTROUTE = route;
+  if (fk) { const els = document.querySelectorAll(`[data-d="${CSS.escape(fk)}"]`), el = els[Math.max(fi, 0)] || els[0]; if (el && !el.disabled) { el.focus(); try { el.setSelectionRange(fs, fs); } catch (e) {} } }
+  if (ak) { const els = root.querySelectorAll(ak), el = els[Math.max(ai, 0)] || els[0]; if (el && !el.disabled) el.focus(); }
+  syncTitle();
+  syncChat(r);
+}
+
+function drawPop() { // the popover lives outside #root and follows every snapshot
+  const pe = document.getElementById('pop'), old = pe.querySelector('.popbody'), top = old ? old.scrollTop : 0, logOpen = !!pe.querySelector('#poplog[open]'); // the log toggle keeps its state across the rebuild
+  const foc = '#pop button,#pop a[href],#pop input,#pop textarea'; // disabled ones count too, so a busy redraw keeps the index
+  const fi = [...document.querySelectorAll(foc)].indexOf(document.activeElement); // keep the focus on the same control after the rebuild
+  pe.innerHTML = popHtml();
+  if (POP && !pe.firstChild) POP = null;
+  const pl = pe.querySelector('#poplog'); if (pl && logOpen) pl.open = true;
+  const nb = pe.querySelector('.popbody'); if (nb) nb.scrollTop = top;
+  if (fi >= 0) { const el = document.querySelectorAll(foc)[fi], t = el && !el.disabled && el.offsetParent ? el : document.getElementById('popx'); if (t) t.focus(); }
+}
+function closePop() {
+  const p = POP; POP = null; POPIMG = null; draw();
+  const b = p && document.querySelector(`[data-a="pop"][data-s="${CSS.escape(p.s)}"][data-q="${CSS.escape(p.q)}"]`);
+  if (b) b.focus();
+}
+
+// chat stream lifecycle: open only while a Chat tab is showing
+function wantChat(r) {
+  if (r.t === 'nf') return r.n.hc;
+  return r.t === 'session' && TAB === 'chat' && !r.s._error ? r.s.name : null;
+}
+function syncChat(r) {
+  const want = wantChat(r);
+  if (want === CHAT.key) return;
+  closeChat();
+  if (want) openChat(want);
+}
+function closeChat() {
+  if (CHAT.es) CHAT.es.close();
+  clearTimeout(CHAT.timer);
+  CHAT = {key: null, es: null, data: null, fresh: false, timer: null};
+}
+function openChat(key) {
+  CHAT = {key, es: null, data: null, fresh: true, timer: null};
+  const go = () => {
+    if (CHAT.key !== key) return;
+    const es = new EventSource('/chat/' + key.split('/').map(encodeURIComponent).join('/') + '/stream');
+    CHAT.es = es;
+    es.addEventListener('chat', e => { if (CHAT.key !== key) return; CHAT.data = JSON.parse(e.data); draw(); CHAT.fresh = false; });
+    es.onerror = () => { es.close(); if (CHAT.key === key) CHAT.timer = setTimeout(go, 2000); };
+  };
+  go();
+  draw();
+}
+
+// ---------- snapshot stream ----------
+function setConn(ok) {
+  CONNECTED = ok;
+  document.getElementById('recon').hidden = ok;
+  const l = document.getElementById('live'); if (l) l.innerHTML = liveHtml();
+}
+function connect() {
+  const es = new EventSource('/stream');
+  es.addEventListener('snapshot', e => { SNAP = JSON.parse(e.data); if (typeof SNAP.ui === 'string') { if (UIV && UIV !== SNAP.ui) { if (POP || Object.values(DRAFT).some(v => v && (!Array.isArray(v) || v.length))) { toast('Board updated. Reload the page to see it.'); } else { location.reload(); return; } } else UIV = SNAP.ui; } SKEW = Date.parse(SNAP.now) - Date.now(); setConn(true); draw(); });
+  es.onerror = () => { es.close(); setConn(false); setTimeout(connect, 2000); };
+}
+
+
+// ---------- our own confirm dialog (no browser pop-ups) ----------
+function ask({title, body, ok = 'OK', cancel = 'Cancel', danger = false}) {
+  return new Promise(resolve => {
+    const host = document.getElementById('dlg'), prev = document.activeElement;
+    host.innerHTML = `<div class="popback dlgback"><div class="dlg" role="alertdialog" aria-modal="true" aria-label="${esc(title)}"><div class="dlgt">${esc(title)}</div>${body ? `<div class="dlgb">${esc(body)}</div>` : ''}<div class="dlgf"><button class="btn" data-r="0">${esc(cancel)}</button><button class="btn ${danger ? 'danger' : 'primary'}" data-r="1">${esc(ok)}</button></div></div></div>`;
+    const done = v => { document.removeEventListener('keydown', key, true); host.innerHTML = ''; if (prev && prev.focus) try { prev.focus(); } catch (e) {} resolve(v); };
+    const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } else if (e.key === 'Tab') { const b = [...host.querySelectorAll('button')]; const i = b.indexOf(document.activeElement); e.preventDefault(); b[(i + (e.shiftKey ? -1 : 1) + b.length) % b.length].focus(); } };
+    document.addEventListener('keydown', key, true);
+    host.querySelector('.dlgback').addEventListener('mousedown', e => { if (e.target.classList.contains('dlgback')) done(false); });
+    host.querySelectorAll('button').forEach(b => b.addEventListener('click', () => done(b.dataset.r === '1')));
+    host.querySelector(danger ? '[data-r="0"]' : '[data-r="1"]').focus();
+  });
+}
+
+// ---------- actions ----------
+function toast(msg) {
+  const t = document.getElementById('toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3500);
+}
+async function post(path, body) {
+  try {
+    const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    return await r.json();
+  } catch (e) { return {ok: false, error: 'Board server not reachable'}; }
+}
+const DLV = {delivered:'delivered', queued:'queued', not_delivered:'not delivered', saved:'saved'};
+async function act(key, body, done) {
+  if (BUSY.has(key)) return;
+  delete RESULT[key]; BUSY.add(key); draw();
+  const r = await post('/act', body);
+  BUSY.delete(key); RESULT[key] = r;
+  if (r.ok) { delete DRAFT[key]; if (done) done(); }
+  toast(r.ok ? (DLV[r.delivery] ? 'Sent: ' + DLV[r.delivery] : 'Done') : (r.error || 'Failed'));
+  draw();
+}
+const qd = el => ({session: el.dataset.s, qid: el.dataset.q});
+const ACT = {
+  go: el => { location.hash = el.dataset.v; },
+  tab: el => { TAB = el.dataset.v; setHash(); draw(); },
+  wmsg: el => { location.hash = el.dataset.v + '/chat'; },
+  message: () => { TAB = 'chat'; setHash(); draw(); const c = document.getElementById('compose'); if (c) c.focus(); },
+  sort: el => { SORT = el.dataset.v; store.set('ow-sort', SORT); draw(); },
+  fold: el => { CLOSED[el.dataset.v] = !CLOSED[el.dataset.v]; store.set('ow-closed', CLOSED); draw(); },
+  quick: () => { const t = (DRAFT.quick || '').trim(), L = SNAP.leader; if (t && L) act('quick', {op: 'message', session: L.name, text: `[overwatch-board] The user, from the board: ${t}`}, () => { delete DRAFT.quick; }); },
+  close: async el => { if (!await ask({title: `Close ${dn(el.dataset.s)}?`, body: 'The leader closes its terminal and moves the session to the archive. The summary, plan, log and PRs stay readable under Finished today.', ok: 'Close session'})) return; const L = SNAP.leader; if (L) act('close/' + el.dataset.s, {op: 'message', session: L.name, text: `[overwatch-board] User: close ${el.dataset.s}`}); },
+  reopen: el => { const L = SNAP.leader; if (L) act('reopen/' + el.dataset.s, {op: 'message', session: L.name, text: `[overwatch-board] User: reopen ${el.dataset.s}`}); },
+  side: () => { SIDE_OFF = !SIDE_OFF; store.set('ow-side-off', SIDE_OFF); draw(); },
+  theme: () => { const d = document.documentElement.classList.toggle('dark'); store.set('ow-theme', d ? 'dark' : 'light'); draw(); },
+  pop: el => { POP = {s: el.dataset.s, q: el.dataset.q}; POPIMG = null; draw(); const x = document.getElementById('popx'); if (x) x.focus(); },
+  popclose: () => closePop(),
+  popimg: el => { POPIMG = +el.dataset.i < 0 ? null : +el.dataset.i; draw(); },
+  pickset: el => {
+    const k = dkey(el.dataset.s, el.dataset.q), s = sessOf(el.dataset.s), q = s && qsOf(s).find(x => x.id === el.dataset.q), its = q ? pickItems(q) : [];
+    DRAFT['pick/' + k] = its.filter(i => el.dataset.m === 'all' || (el.dataset.m === 'rec' && i.recommended === true)).map(i => i.id); draw();
+  },
+  picksend: el => {
+    const k = dkey(el.dataset.s, el.dataset.q), s = sessOf(el.dataset.s), q = s && qsOf(s).find(x => x.id === el.dataset.q); if (!q) return;
+    const on = new Set(picked(k, q));
+    act(k, Object.assign({op: 'answer', picks: pickItems(q).filter(i => on.has(i.id)).map(i => i.id)}, qd(el)), () => delete DRAFT['pick/' + k]);
+  },
+  menu: el => { const v = el.dataset.v, was = OPEN.has(v); closeMenus(); if (!was) OPEN.add(v); draw(); },
+  toggle: el => { const v = el.dataset.v; OPEN.has(v) ? OPEN.delete(v) : OPEN.add(v); draw(); const pl = el.dataset.pl, t = document.querySelector(`[data-d="${CSS.escape(v)}"]${pl ? `[data-pl="${pl}"]` : ''}`); if (t) t.focus(); },
+  hide: el => { HIDE.add(el.dataset.v); draw(); },
+  ans: el => act(dkey(el.dataset.s, el.dataset.q), Object.assign({op: 'answer', option: +el.dataset.i}, qd(el))),
+  typed: el => { const k = dkey(el.dataset.s, el.dataset.q), t = (DRAFT['type/' + k] || '').trim(); if (t) act(k, Object.assign({op: 'answer', text: t}, qd(el)), () => { delete DRAFT['type/' + k]; OPEN.delete('type/' + k); }); },
+  ask: el => { const k = dkey(el.dataset.s, el.dataset.q), t = (DRAFT['ask/' + k] || '').trim(); if (t) act(k, Object.assign({op: 'ask', text: t}, qd(el)), () => { delete DRAFT['ask/' + k]; OPEN.delete('ask/' + k); }); },
+  explain: el => { closeMenus(); act(dkey(el.dataset.s, el.dataset.q), Object.assign({op: 'explain', mode: el.dataset.m}, qd(el))); },
+  confirmall: async () => { // the same act() path as each Confirm button, one question at a time; nothing else is sent
+    if (CALL) return; CALL = true; draw();
+    try {
+      for (const {s, q} of owQs()) {
+        const cur = sessOf(s.name), now = cur && qsOf(cur).find(x => x.id === q.id);
+        if (now && now.status === 'answered-by-overwatch' && !now.confirmed) await act(dkey(s.name, q.id), {op: 'confirm', session: s.name, qid: q.id});
+      }
+    } finally { CALL = false; draw(); }
+  },
+  confirm: el => act(dkey(el.dataset.s, el.dataset.q), Object.assign({op: 'confirm'}, qd(el))),
+  prapprove: el => act(dkey(el.dataset.s, el.dataset.q), {op: 'prapprove', session: el.dataset.s, url: el.dataset.q}),
+  decagree: el => act(dkey(el.dataset.s, 'dec/' + el.dataset.q), {op: 'decagree', session: el.dataset.s, id: el.dataset.q}),
+  decagreeall: async () => { for (const s of SNAP.sessions) for (const d of decsOpen(s)) if (d.id) await post('/act', {op: 'decagree', session: s.name, id: d.id}); toast('Agreed'); },
+  decover: el => { const k = dkey(el.dataset.s, el.dataset.q), t = (DRAFT['decover/' + k] || '').trim(), s = sessOf(el.dataset.s); if (t && s) act(k, {op: 'message', session: s.name, text: `[overwatch-board] The user overrides decision ${el.dataset.q.replace('dec/', '')}: ${t}`}, () => { OPEN.delete('decover/' + k); }); },
+  over: el => act(dkey(el.dataset.s, el.dataset.q), Object.assign({op: 'override', option: +el.dataset.i}, qd(el))),
+  overtext: el => { const k = dkey(el.dataset.s, el.dataset.q), t = (DRAFT['over/' + k] || '').trim(); if (t) act(k, Object.assign({op: 'override', text: t}, qd(el))); },
+  send: el => { const k = 'msg/' + (obj(resolve().s).name || obj(resolve().n).name), t = (DRAFT[k] || '').trim(); if (t) act(k, {op: 'message', session: el.dataset.s, text: t}); },
+  archive: async el => { if (!await ask({title: `Archive ${dn(el.dataset.s)}?`, body: 'This closes the terminal now and moves the session to the archive. The session has not finished yet.', ok: 'Close and archive', danger: true})) return; const r = await post('/act', {op: 'archive', session: el.dataset.s}); toast(r.ok ? (r.killed ? 'Archived, terminal closed' : 'Archived, terminal was already closed') : (r.error || 'Failed')); if (r.ok) location.hash = 'board'; },
+  dismiss: async el => { if (!await ask({title: 'Archive this terminal?', body: 'This closes the terminal and hides it from the board.', ok: 'Close and archive', danger: true})) return; const r = await post('/act', {op: 'dismiss', session: el.dataset.s}); toast(r.ok ? (r.killed ? 'Archived, terminal closed' : 'Archived, terminal was already closed') : (r.error || 'Failed')); if (r.ok) location.hash = 'board'; },
+  open: async el => {
+    const r = await post('/open', {session: el.dataset.s});
+    if (r.ok) return toast('Opened in herdr');
+    if (r.copy) { copyText(r.copy); return toast(`Copied "${r.copy}". Paste it in a terminal.`); }
+    toast(r.error || 'Could not open');
+  }
+};
+function copyText(t) {
+  const fallback = () => { const x = document.createElement('textarea'); x.value = t; document.body.appendChild(x); x.select(); try { document.execCommand('copy'); } catch (e) {} x.remove(); };
+  try { navigator.clipboard.writeText(t).catch(fallback); } catch (e) { fallback(); }
+}
+function closeMenus() { [...OPEN].forEach(v => { if (v.startsWith('menu/')) OPEN.delete(v); }); document.querySelectorAll('.exmenu').forEach(m => { m.hidden = true; }); }
+document.addEventListener('change', e => { // a pick checkbox: keep the checked set in DRAFT across redraws
+  const t = e.target, k = t.dataset && t.dataset.pk; if (!k) return;
+  const j = k.indexOf('/'), sn = k.slice(0, j), qid = k.slice(j + 1), s = sessOf(sn), q = s && qsOf(s).find(x => x.id === qid); if (!q) return;
+  const on = new Set(picked(k, q)); t.checked ? on.add(t.dataset.id) : on.delete(t.dataset.id);
+  DRAFT['pick/' + k] = pickItems(q).filter(i => on.has(i.id)).map(i => i.id); draw();
+});
+let DOWN = null;
+document.addEventListener('mousedown', e => { DOWN = e.target; });
+document.addEventListener('click', e => {
+  if (e.target.classList.contains('popback')) return DOWN === e.target ? closePop() : undefined; // a drag that ends on the backdrop keeps the dialog
+  const card = e.target.closest('[data-pop]'); // a click on the card body (not a control) opens the popover
+  if (card && !String(getSelection()) && !e.target.closest('button,a,input,textarea,label,select,.exmenu,.inrow,.exbox')) { ACT.pop(card); return; }
+  const el = e.target.closest('[data-a]');
+  if (!e.target.closest('.exwrap')) closeMenus();
+  if (el && !el.disabled) { e.preventDefault(); ACT[el.dataset.a](el, e); }
+});
+document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.d; if (k) DRAFT[k] = e.target.value; });
+document.addEventListener('toggle', e => { // remember open tool runs across redraws
+  const t = e.target.dataset && e.target.dataset.t; if (t == null) return;
+  e.target.open ? TOOLS.add(+t) : TOOLS.delete(+t);
+}, true);
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  if (POP && e.key === 'Escape') { e.preventDefault(); return closePop(); }
+  if (POP && e.key === 'Tab') { // keep focus inside the dialog
+    const f = [...document.querySelectorAll('#pop button:not([disabled]),#pop a[href],#pop input:not([disabled]),#pop textarea:not([disabled])')];
+    if (f.length) { const i = f.indexOf(t); if (i < 0) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } else if (e.shiftKey && i === 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); } }
+  }
+  if (t.matches && t.matches('textarea')) { // Enter sends, Shift+Enter is a new line
+    if (e.key === 'Enter' && !e.shiftKey && t.hasAttribute('data-enter')) {
+      e.preventDefault(); const b = t.parentElement.querySelector('button[data-a]'); if (b && !b.disabled) b.click();
+    }
+    return;
+  }
+  if (POP || t.closest && t.closest('input,textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  const names = [...new Set(SNAP.order.map(o => o[0]))], cur = names.indexOf(VIEW), r = resolve();
+  const k = e.key.toLowerCase();
+  if (k === 'b') location.hash = 'board';
+  else if ((k === 'j' || k === 'k') && names.length) location.hash = encodeURIComponent(names[((cur < 0 ? (k === 'j' ? -1 : 0) : cur) + (k === 'j' ? 1 : -1) + names.length) % names.length]);
+  else if (/^[1-9]$/.test(k) && r.t === 'session') {
+    const q = qsOf(r.s).find(x => x.status === 'open'), o = q && arr(q.options)[+k - 1];
+    if (o !== undefined) act(dkey(r.s.name, q.id), {op: 'answer', session: r.s.name, qid: q.id, option: +k - 1});
+  }
+});
+
+// ---------- route ----------
+function setHash() { history.replaceState(null, '', '#' + encodeURIComponent(VIEW) + (ARG ? '/' + encodeURIComponent(ARG) : '') + (TAB === 'chat' ? '/chat' : '')); LASTROUTE = location.hash; }
+function route() {
+  const parts = location.hash.slice(1).split('/');
+  closeMenus(); POP = null; POPIMG = null;
+  VIEW = decodeURIComponent(parts[0] || 'board'); ARG = ''; TAB = 'state';
+  if (VIEW === 'archive' && parts[1]) ARG = decodeURIComponent(parts[1]);
+  else if (parts[1] === 'chat') TAB = 'chat';
+  draw();
+}
+window.addEventListener('hashchange', route);
+if (store.get('ow-theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') === 'dark') document.documentElement.classList.add('dark');
+route();
+connect();
+setInterval(() => { if (!document.activeElement || !document.activeElement.dataset.d) draw(); }, 60000); // clock only: ages and levels, no request
+</script>
+</body>
+</html>
