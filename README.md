@@ -2,7 +2,7 @@
 
 The skills that I use with [Claude Code](https://claude.com/claude-code): how a session starts, asks, reviews, opens a pull request, cleans up and works on alone while I am away.
 
-**Watch first:** the tour in under three minutes.
+**Watch first:** the tour in under three minutes. GitHub starts it without sound, so click the speaker icon in the player.
 
 https://github.com/user-attachments/assets/eeff36f9-cf92-4f6c-94e9-48540ff54fed
 
