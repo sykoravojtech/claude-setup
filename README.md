@@ -2,9 +2,9 @@
 
 The skills that I use with [Claude Code](https://claude.com/claude-code): how a session starts, asks, reviews, opens a pull request, cleans up and works on alone while I am away.
 
-**Watch first:** [the tour in under three minutes](docs/claude-setup.mp4) (captions in `docs/claude-setup.vtt`).
+**Watch first:** the tour in under three minutes.
 
-[![The tour of the setup](docs/claude-setup.jpg)](docs/claude-setup.mp4)
+https://github.com/user-attachments/assets/eeff36f9-cf92-4f6c-94e9-48540ff54fed
 
 ## Install
 
