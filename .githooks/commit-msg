@@ -1,0 +1,17 @@
+#!/bin/sh
+# Stops a commit that adds private information. This repo is public. Turn it on: git config core.hooksPath .githooks
+# Your own private words, one pattern on each line, stay outside the repo: ~/.config/private-words.txt
+words="$HOME/.config/private-words.txt"
+new=$({ grep -v '^#' "$1"; git diff --cached --name-only; git diff --cached -U0 --no-color --text | grep '^+' | grep -v '^+++ '; git var GIT_AUTHOR_IDENT; })
+generic='-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30}|sk-[A-Za-z0-9_-]{20}|AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30}|xox[abprs]-[A-Za-z0-9-]{10}'
+bad=$(
+  printf '%s\n' "$new" | grep -aE -e "$generic"
+  printf '%s\n' "$new" | grep -aoE '/(Users|home)/[A-Za-z0-9._-]+' | grep -vE '/(user|you|me|name)$'
+  printf '%s\n' "$new" | grep -aoE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]+' | grep -vE '@users\.noreply\.github\.com$|@example\.(com|org)$|^git@github\.com$'
+  if [ -s "$words" ]; then printf '%s\n' "$new" | grep -aiE -f "$words"; fi
+)
+[ -s "$words" ] || echo "note: $words is missing, so only the general checks ran" >&2
+[ -z "$bad" ] && exit 0
+echo "Commit stopped: this repo is public, and these lines look private:" >&2
+printf '%s\n' "$bad" | cut -c1-160 | sort -u | head -20 >&2
+exit 1
