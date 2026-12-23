@@ -14,9 +14,25 @@ cd claude-setup
 ./install.sh
 ```
 
-The script links each skill into `~/.claude/skills`. Keep the folder where it is: an update is then one `git pull`. If you already have a skill with the same name, the script asks first and moves yours to `~/.claude/skills-backup`. To install only some skills, name them: `./install.sh away grilling`.
+The script installs the skills, the [status line and the Herdr sidebar](#status-line-and-herdr-sidebar). It links each skill into `~/.claude/skills`. Keep the folder where it is: an update is then one `git pull`. If you already have a skill with the same name, the script asks first and moves yours to `~/.claude/skills-backup`. To install only some skills, name them: `./install.sh away grilling`.
 
 To remove a skill, delete its link in `~/.claude/skills`.
+
+## Status line and Herdr sidebar
+
+![A drawing with invented sessions: the Herdr sidebar with title, branch, model and context of each agent, and the status line under a terminal](docs/statusline-sidebar.png)
+
+*A drawing with invented sessions. The status line text is the output of the script.*
+
+- **Status line:** model, effort, folder, the context used of the full model window, and the 5 hour and 7 day limits. It works without Herdr.
+- **Herdr app sidebar:** for each agent its title, folder and branch, model, effort and context. The title color shows the state.
+- **Herdr CLI plugin:** the same facts in the sidebar of the terminal [Herdr](https://herdr.dev).
+
+```sh
+./install.sh herdr statusline
+```
+
+The script copies these files, so run it again after a `git pull`. It asks before it replaces a file with other content, and keeps a backup in `~/.claude/setup-backup`. It does not edit `settings.json`: it prints the line to add. It also prints the command that switches Herdr to the new sidebar. Without Herdr it installs only the status line.
 
 ## The skills
 
@@ -56,7 +72,9 @@ for t in state live server; do python3 skills/overwatch/tests/test_$t.py; done
 
 - The idea of `grilling` comes from the [skills of Matt Pocock](https://github.com/mattpocock/skills) (MIT). The text here is new.
 - [Peekaboo](https://github.com/openclaw/Peekaboo) is by Peter Steinberger.
+- The status line is a changed Python version of the one in [get-shit-done](https://github.com/gsd-build/get-shit-done) by Lex Christopherson ([MIT](statusline/LICENSE-get-shit-done)).
+- The sidebar mod and layout are changed copies of files of the [Herdr app](https://github.com/herdrdev/herdr-app) ([Apache 2.0](herdr/app/mods/my-agents/LICENSE-herdr)).
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE), except the files from other projects that Credits names.

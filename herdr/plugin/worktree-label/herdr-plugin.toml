@@ -1,0 +1,27 @@
+id = "worktree-label"
+name = "Worktree label"
+version = "0.3.0"
+min_herdr_version = "0.8.0"
+description = "Show each agent's model, effort, context %, git branch, and status title in the Agents sidebar."
+platforms = ["macos", "linux"]
+
+[[startup]]
+command = ["python3", "report_worktree.py", "watch"]
+
+[[actions]]
+id = "refresh"
+title = "Refresh sidebar labels"
+contexts = ["workspace"]
+command = ["python3", "report_worktree.py", "once"]
+
+[[events]]
+on = "pane.agent_status_changed"
+command = ["python3", "report_worktree.py", "once"]
+
+[[events]]
+on = "tab.created"
+command = ["python3", "report_worktree.py", "once"]
+
+[[events]]
+on = "workspace.created"
+command = ["python3", "report_worktree.py", "once"]

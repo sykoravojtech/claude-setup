@@ -2,3 +2,6 @@
 __pycache__/
 .pytest_cache/
 .env
+# herdr-app check writes these into a mod folder; they belong to Herdr
+gpui-kit.d.ts
+jsconfig.json
